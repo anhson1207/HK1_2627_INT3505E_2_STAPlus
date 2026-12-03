@@ -10,7 +10,6 @@ import {
     BadgeDollarSign,
     BriefcaseBusiness,
     Building2,
-    CheckCircle2,
     Mail,
     Phone,
     UserCheck,
@@ -21,6 +20,7 @@ import { useNavigate } from "react-router-dom";
 
 import { leadService } from "../../services/leadService";
 import type { ConvertLeadResult, Lead } from "../../types/lead";
+import { DEAL_STAGE_OPTIONS } from "../../utils/dealStage";
 
 interface ConvertLeadModalProps {
     open: boolean;
@@ -29,12 +29,9 @@ interface ConvertLeadModalProps {
     onSuccess: (result: ConvertLeadResult) => void;
 }
 
-const DEAL_STAGES = [
-    { value: "PROSPECT", label: "Tiềm năng (Prospect)" },
-    { value: "QUALIFIED", label: "Đủ điều kiện (Qualified)" },
-    { value: "PROPOSAL", label: "Đề xuất / Báo giá (Proposal)" },
-    { value: "NEGOTIATION", label: "Đàm phán (Negotiation)" },
-];
+const CONVERT_DEAL_STAGES = DEAL_STAGE_OPTIONS.filter(
+    (stage) => stage.value !== "WON" && stage.value !== "LOST",
+);
 
 export default function ConvertLeadModal({
     open,
@@ -46,7 +43,7 @@ export default function ConvertLeadModal({
     const [createDeal, setCreateDeal] = useState(true);
     const [dealName, setDealName] = useState("");
     const [dealAmount, setDealAmount] = useState<number | "">(50000000);
-    const [dealStage, setDealStage] = useState("QUALIFIED");
+    const [dealStage, setDealStage] = useState("NEW");
     const [customerNotes, setCustomerNotes] = useState("");
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -169,17 +166,6 @@ export default function ConvertLeadModal({
                     </div>
                 </div>
 
-                {/* Customer Creation Notice */}
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-300">
-                    <div className="flex items-center gap-2 font-bold text-emerald-950 dark:text-emerald-200 mb-1">
-                        <CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400" />
-                        <span>Hồ sơ Khách hàng mới sẽ được tạo tự động</span>
-                    </div>
-                    <p className="text-[11px] leading-relaxed text-emerald-800 dark:text-emerald-400">
-                        Thông tin liên hệ và công ty sẽ được chuyển sang danh sách <strong>Khách hàng (Customer 360)</strong> với trạng thái <strong>Hoạt động (ACTIVE)</strong>. Trạng thái Lead sẽ tự động chuyển thành <strong>Đã chuyển đổi (CONVERTED)</strong>.
-                    </p>
-                </div>
-
                 {/* Customer Notes */}
                 <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -258,9 +244,9 @@ export default function ConvertLeadModal({
                                         onChange={(e) => setDealStage(e.target.value)}
                                         className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 outline-none transition focus:border-[#007f9b] focus:bg-white focus:ring-2 focus:ring-[#007f9b]/20 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100"
                                     >
-                                        {DEAL_STAGES.map((s) => (
+                                        {CONVERT_DEAL_STAGES.map((s) => (
                                             <option key={s.value} value={s.value}>
-                                                {s.label}
+                                                {s.label} ({s.value})
                                             </option>
                                         ))}
                                     </select>

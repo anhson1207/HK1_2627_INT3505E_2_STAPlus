@@ -1,0 +1,81 @@
+{
+  "generatedAt": "2026-12-02T04:56:48.842204Z",
+  "randomSeed": 20261202,
+  "provenance": "SYNTHETIC_DEMO_B2B_CRM",
+  "modelStatusRequirement": "DEMO",
+  "datasets": {
+    "lead_scoring": {
+      "file": "lead_training_v1.csv",
+      "version": "lead-dataset-v1",
+      "sha256": "b0b97fb7dbc6b3334cb062ea8cc176a745b64ac116eb4f5c031857f77de4d416",
+      "rows": 15000,
+      "distinctEntities": 8076,
+      "positiveCount": 8213,
+      "positiveRate": 0.5475,
+      "predictionHorizonDays": 30,
+      "dateRange": [
+        "2025-05-01T08:00:00",
+        "2026-10-22T17:00:00"
+      ],
+      "features": [
+        "source",
+        "status",
+        "has_valid_email",
+        "has_valid_phone",
+        "is_corporate_email",
+        "has_company",
+        "has_notes",
+        "notes_length",
+        "contact_completeness",
+        "has_budget_signal",
+        "has_quantity_signal",
+        "is_assigned",
+        "lead_age_days",
+        "days_since_last_update",
+        "follow_up_count",
+        "completed_follow_up_count",
+        "overdue_follow_up_count",
+        "follow_up_completion_rate"
+      ]
+    },
+    "deal_prediction": {
+      "file": "deal_training_v1.csv",
+      "version": "deal-dataset-v1",
+      "sha256": "caa41aceb4bbe46ec99e7c976ec3a9580284aaff7e547d5d97ea60386c044348",
+      "rows": 8000,
+      "distinctEntities": 4440,
+      "positiveCount": 3936,
+      "positiveRate": 0.492,
+      "predictionHorizonDays": 60,
+      "dateRange": [
+        "2025-03-01T08:00:00",
+        "2026-08-22T17:00:00"
+      ],
+      "features": [
+        "stage",
+        "discount_approval_status",
+        "amount",
+        "log_amount",
+        "deal_age_days",
+        "days_since_last_update",
+        "has_expected_close_date",
+        "days_to_expected_close",
+        "discount_requested",
+        "discount_percentage",
+        "has_description",
+        "follow_up_count",
+        "completed_follow_up_count",
+        "overdue_follow_up_count",
+        "customer_interaction_count",
+        "customer_call_count",
+        "customer_email_count",
+        "customer_meeting_count",
+        "days_since_last_activity",
+        "customer_hist_deal_count",
+        "customer_hist_won_count",
+        "customer_hist_won_value",
+        "customer_hist_win_rate"
+      ]
+    }
+  }
+}

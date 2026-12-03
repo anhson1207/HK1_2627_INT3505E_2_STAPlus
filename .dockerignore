@@ -1,0 +1,23 @@
+# Root Docker ignore (protects root-context builds such as docker/seeder/Dockerfile)
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+*.dump
+*.sql
+*.tar.gz
+*.zip
+backups/
+offline-bundle/
+release/
+uploads/
+outputs/
+docs/
+frontend/
+backend/
+scripts/demo-data/.backups/
+scripts/demo-data/.demo_ref_map.json
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,6 +1,7 @@
 import {
     BarChart3,
     BriefcaseBusiness,
+    CalendarClock,
     LayoutDashboard,
     MessageSquare,
     PanelLeftClose,
@@ -57,6 +58,7 @@ const navigationGroups: NavigationGroup[] = [
     {
         label: "Vận hành",
         items: [
+            { label: "Lịch nhắc", icon: CalendarClock, path: "/reminders", roles: rolesWithPermission("reminders") },
             { label: "Hỗ trợ", icon: TicketCheck, path: "/support", roles: rolesWithPermission("tickets") },
             { label: "Phân tích", icon: BarChart3, path: "/analytics", roles: rolesWithPermission("analytics") },
         ],
@@ -84,6 +86,7 @@ export default function Sidebar({ collapsed, onToggle, onNavigate, mobile = fals
     const isItemActive = (path: string, isActive: boolean) => {
         if (isActive) return true;
         if (path === "/chat" && location.pathname.startsWith("/chat")) return true;
+        if (path === "/reminders" && location.pathname.startsWith("/reminders")) return true;
         if (path === "/support" && location.pathname.startsWith("/tickets")) return true;
         if (path === "/deals" && location.pathname.startsWith("/deals")) return true;
         if (path === "/leads" && location.pathname.startsWith("/leads")) return true;

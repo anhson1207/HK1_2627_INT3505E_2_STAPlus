@@ -9,6 +9,13 @@ interface LeadChannelsModalProps {
     onSuccess: (message: string) => void;
 }
 
+const getWebhookBase = () => {
+    const configured = import.meta.env.VITE_API_BASE_URL;
+    if (configured && /^https?:\/\//i.test(configured)) return configured.replace(/\/$/, "");
+    if (typeof window !== "undefined") return `${window.location.origin}/api/v1`;
+    return "http://localhost:8080/api/v1";
+};
+
 const CHANNELS = [
     {
         id: "website",
@@ -19,7 +26,7 @@ const CHANNELS = [
         activeBorder: "border-blue-600",
         tag: "Form liên hệ",
         desc: "Nhận khách tự động khi điền form đăng ký trên Website hoặc Landing page.",
-        url: "http://localhost:8080/api/v1/leads/webhook/website",
+        url: `${getWebhookBase()}/leads/webhook/website`,
         sampleLead: {
             fullName: "Nguyễn Văn An",
             email: "an.nguyen@congtyabc.vn",
@@ -37,7 +44,7 @@ const CHANNELS = [
         activeBorder: "border-indigo-600",
         tag: "Lead Ads",
         desc: "Tự động nhận khách ngay khi điền biểu mẫu (Instant Form) trên Facebook & Instagram.",
-        url: "http://localhost:8080/api/v1/leads/webhook/facebook",
+        url: `${getWebhookBase()}/leads/webhook/facebook`,
         verifyToken: "staplus_fb_leadgen_secret_2026",
         sampleLead: {
             fullName: "Trần Bảo Trâm",
@@ -56,7 +63,7 @@ const CHANNELS = [
         activeBorder: "border-cyan-600",
         tag: "Zalo OA",
         desc: "Tự động lưu khách hàng khi quan tâm hoặc gửi số điện thoại qua Zalo Official Account.",
-        url: "http://localhost:8080/api/v1/leads/webhook/zalo",
+        url: `${getWebhookBase()}/leads/webhook/zalo`,
         sampleLead: {
             fullName: "Lê Hoàng Phúc",
             email: "phuc.le@solar.vn",
@@ -74,7 +81,7 @@ const CHANNELS = [
         activeBorder: "border-amber-600",
         tag: "Search Ads",
         desc: "Nhận khách điền tiện ích biểu mẫu (Lead Form) trực tiếp từ kết quả tìm kiếm Google.",
-        url: "http://localhost:8080/api/v1/leads/webhook/google-ads",
+        url: `${getWebhookBase()}/leads/webhook/google-ads`,
         sampleLead: {
             fullName: "Võ Minh Khang",
             email: "khang.vo@vietnamtech.io",

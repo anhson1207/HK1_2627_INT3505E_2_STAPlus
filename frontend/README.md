@@ -75,3 +75,21 @@ src/
 ├── types/               # TypeScript interfaces & types định nghĩa dữ liệu
 └── utils/               # Hàm tiện ích (format tiền tệ VND, ngày tháng, options...)
 ```
+
+## Kiểm tra và cấu hình dữ liệu
+
+Sao chép `.env.example` sang `.env.development.local` và điều chỉnh các origin khi cần.
+Production phải cung cấp biến môi trường lúc build; các trang được tải riêng theo route.
+Lead và Customer chỉ dùng mock khi bật rõ cờ tương ứng trong development. Lỗi API
+không tự chuyển sang mock, đăng nhập demo hoặc ghi mật khẩu vào localStorage.
+
+```sh
+npm run lint
+npm run build
+npm run test:auth
+npm run test:ui
+# Chỉ chạy khi toàn bộ backend và database kiểm thử đã sẵn sàng:
+npm run test:integration
+```
+
+Hợp đồng Auth và giới hạn một công ty mỗi hệ thống: [AUTH_CONTRACT.md](AUTH_CONTRACT.md).

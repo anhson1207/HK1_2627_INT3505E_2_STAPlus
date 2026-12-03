@@ -1,7 +1,7 @@
 import { Alert, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { Check, CheckCircle2, SlidersHorizontal, Sparkles, Users, X, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
-import { leadService } from "../../services/leadService";
+import { leadService, type SalesRepresentativeOption } from "../../services/leadService";
 import type { AssignmentRule, AssignmentStrategy } from "../../types/lead";
 
 interface LeadAssignmentModalProps {
@@ -51,15 +51,9 @@ export default function LeadAssignmentModal({ open, onClose, onSuccess }: LeadAs
 
     const [enabled, setEnabled] = useState(true);
     const [strategy, setStrategy] = useState<AssignmentStrategy>("ROUND_ROBIN");
-    const [selectedSalesIds, setSelectedSalesIds] = useState<number[]>([2, 4, 5]);
+    const [availableSales, setAvailableSales] = useState<SalesRepresentativeOption[]>([]);
+    const [selectedSalesIds, setSelectedSalesIds] = useState<number[]>([]);
     const [unassignedCount, setUnassignedCount] = useState<number>(0);
-
-    const availableSales = [
-        { id: 2, name: "Trần Minh", email: "sales@crm.com", role: "Sales Rep", avatarBg: "bg-emerald-100 text-emerald-700" },
-        { id: 4, name: "Phạm Bảo Trúc", email: "truc@crm.com", role: "Senior Sales", avatarBg: "bg-purple-100 text-purple-700" },
-        { id: 5, name: "Đỗ Hải Anh", email: "haianh@crm.com", role: "Sales Rep", avatarBg: "bg-sky-100 text-sky-700" },
-        { id: 1, name: "Nguyễn Anh Sơn", email: "son@crm.com", role: "Sales Manager / Admin", avatarBg: "bg-amber-100 text-amber-700" },
-    ];
 
     useEffect(() => {
         if (!open) return;
@@ -68,11 +62,19 @@ export default function LeadAssignmentModal({ open, onClose, onSuccess }: LeadAs
             setLoading(true);
             setError(null);
             try {
-                const rules = await leadService.getAssignmentRules();
+                const [rules, salesList] = await Promise.all([
+                    leadService.getAssignmentRules(),
+                    leadService.getSalesRepresentatives(true),
+                ]);
                 if (active) {
+                    setAvailableSales(salesList);
                     setEnabled(rules.enabled);
                     setStrategy(rules.strategy);
-                    setSelectedSalesIds(rules.activeSalesIds && rules.activeSalesIds.length > 0 ? rules.activeSalesIds : [2, 4, 5]);
+                    const validIds = new Set(salesList.map((s) => s.id));
+                    const filteredRuleIds = (rules.activeSalesIds ?? []).filter((id) => validIds.has(id));
+                    setSelectedSalesIds(
+                        filteredRuleIds.length > 0 ? filteredRuleIds : salesList.map((s) => s.id)
+                    );
                     setUnassignedCount(rules.unassignedCount);
                 }
             } catch (err: unknown) {
@@ -98,6 +100,7 @@ export default function LeadAssignmentModal({ open, onClose, onSuccess }: LeadAs
     };
 
     const handleSelectAllToggle = () => {
+        if (availableSales.length === 0) return;
         if (selectedSalesIds.length === availableSales.length) {
             setSelectedSalesIds([availableSales[0].id]);
         } else {
@@ -106,6 +109,10 @@ export default function LeadAssignmentModal({ open, onClose, onSuccess }: LeadAs
     };
 
     const handleSaveRules = async () => {
+        if (selectedSalesIds.length === 0) {
+            setError("Vui lòng chọn ít nhất 1 nhân viên Sales để phân bổ.");
+            return;
+        }
         setSaving(true);
         setError(null);
         try {
@@ -126,9 +133,19 @@ export default function LeadAssignmentModal({ open, onClose, onSuccess }: LeadAs
     };
 
     const handleAutoAssignNow = async () => {
+        if (selectedSalesIds.length === 0) {
+            setError("Vui lòng chọn ít nhất 1 nhân viên Sales trước khi chia khách.");
+            return;
+        }
         setAssigning(true);
         setError(null);
         try {
+            await leadService.updateAssignmentRules({
+                enabled,
+                strategy,
+                activeSalesIds: selectedSalesIds,
+                unassignedCount,
+            });
             const res = await leadService.autoAssignPendingLeads();
             onSuccess(`Đã chia xong ${res.assignedCount} khách cho ${selectedSalesIds.length} nhân viên!`);
             onClose();
@@ -139,7 +156,7 @@ export default function LeadAssignmentModal({ open, onClose, onSuccess }: LeadAs
         }
     };
 
-    const allSelected = selectedSalesIds.length === availableSales.length;
+    const allSelected = availableSales.length > 0 && selectedSalesIds.length === availableSales.length;
 
     return (
         <Dialog
@@ -323,41 +340,49 @@ export default function LeadAssignmentModal({ open, onClose, onSuccess }: LeadAs
                                 </button>
                             </div>
 
-                            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
-                                {availableSales.map((sales) => {
-                                    const isSelected = selectedSalesIds.includes(sales.id);
-                                    return (
-                                        <div
-                                            key={sales.id}
-                                            onClick={() => handleToggleSales(sales.id)}
-                                            className="flex items-center justify-between px-4 py-2.5 cursor-pointer hover:bg-slate-50/80 transition select-none"
-                                        >
-                                            <div className="flex items-center gap-3 min-w-0">
-                                                <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${sales.avatarBg}`}>
-                                                    {sales.name.charAt(0)}
+                            <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-2xs">
+                                {availableSales.length === 0 ? (
+                                    <div className="px-4 py-6 text-center text-xs text-slate-400">
+                                        Chưa có nhân viên Sales đang hoạt động.
+                                    </div>
+                                ) : (
+                                    availableSales.map((sales) => {
+                                        const isSelected = selectedSalesIds.includes(sales.id);
+                                        return (
+                                            <div
+                                                key={sales.id}
+                                                onClick={() => handleToggleSales(sales.id)}
+                                                className="flex items-center justify-between px-4 py-2.5 cursor-pointer hover:bg-slate-50/80 transition select-none"
+                                            >
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${sales.avatarColor}`}>
+                                                        {sales.name.charAt(0).toUpperCase()}
+                                                    </div>
+                                                    <div className="truncate">
+                                                        <p className="text-sm font-semibold text-slate-800 leading-tight truncate">{sales.name}</p>
+                                                        <p className="text-[11px] text-slate-400 truncate">
+                                                            {sales.email} · {sales.department || "Kinh doanh"}
+                                                        </p>
+                                                    </div>
                                                 </div>
-                                                <div className="truncate">
-                                                    <p className="text-sm font-semibold text-slate-800 leading-tight truncate">{sales.name}</p>
-                                                    <p className="text-[11px] text-slate-400 truncate">{sales.role}</p>
-                                                </div>
-                                            </div>
 
-                                            <div className="flex items-center gap-3 shrink-0">
-                                                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold transition ${
-                                                    isSelected
-                                                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                                        : "bg-slate-100 text-slate-400 border border-slate-200"
-                                                }`}>
-                                                    {isSelected ? "Nhận khách" : "Tạm nghỉ"}
-                                                </span>
-                                                <ToggleSwitch
-                                                    checked={isSelected}
-                                                    onChange={() => handleToggleSales(sales.id)}
-                                                />
+                                                <div className="flex items-center gap-3 shrink-0">
+                                                    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold transition ${
+                                                        isSelected
+                                                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                                            : "bg-slate-100 text-slate-400 border border-slate-200"
+                                                    }`}>
+                                                        {isSelected ? "Nhận khách" : "Tạm nghỉ"}
+                                                    </span>
+                                                    <ToggleSwitch
+                                                        checked={isSelected}
+                                                        onChange={() => handleToggleSales(sales.id)}
+                                                    />
+                                                </div>
                                             </div>
-                                        </div>
-                                    );
-                                })}
+                                        );
+                                    })
+                                )}
                             </div>
                         </div>
 

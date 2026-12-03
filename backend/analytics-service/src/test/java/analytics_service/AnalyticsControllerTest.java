@@ -13,6 +13,31 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 public class AnalyticsControllerTest {
+    private static final java.util.concurrent.atomic.AtomicBoolean unavailable = new java.util.concurrent.atomic.AtomicBoolean();
+    private static final java.util.concurrent.atomic.AtomicReference<String> forwardedAuth = new java.util.concurrent.atomic.AtomicReference<>();
+    private static final com.sun.net.httpserver.HttpServer downstream;
+    static {
+        try {
+            downstream = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+            downstream.createContext("/", exchange -> {
+                forwardedAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+                byte[] body = (unavailable.get() ? "Unavailable" : "{\"content\":[],\"totalPages\":1}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(unavailable.get() ? 503 : 200, body.length);
+                try (var output = exchange.getResponseBody()) { output.write(body); }
+            });
+            downstream.start();
+        } catch (java.io.IOException e) { throw new ExceptionInInitializerError(e); }
+    }
+    @org.springframework.test.context.DynamicPropertySource
+    static void services(org.springframework.test.context.DynamicPropertyRegistry registry) {
+        for (String domain : java.util.List.of("lead", "customer", "sales", "support")) {
+            registry.add("services." + domain + ".url", () -> "http://127.0.0.1:" + downstream.getAddress().getPort());
+        }
+    }
+    @org.junit.jupiter.api.AfterAll
+    static void stopDownstream() { downstream.stop(0); }
+
 
     @Autowired
     private WebApplicationContext webApplicationContext;
@@ -21,7 +46,22 @@ public class AnalyticsControllerTest {
 
     @BeforeEach
     void setUp() {
+        unavailable.set(false);
         this.mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build();
+    }
+
+    @Test
+    void unavailableServiceIsAnErrorRatherThanAnEmptyDashboard() throws Exception {
+        unavailable.set(true);
+        mockMvc.perform(get("/api/v1/analytics/dashboard-stats")).andExpect(status().isBadGateway());
+    }
+
+    @Test
+    void bearerIsForwardedAndEmptyCompanyHasZeroRevenue() throws Exception {
+        mockMvc.perform(get("/api/v1/analytics/dashboard-stats").header("Authorization", "Bearer test-user-token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalRevenue").value(0))
+                .andExpect(jsonPath("$.totalLeads").value(0));
+        org.junit.jupiter.api.Assertions.assertEquals("Bearer test-user-token", forwardedAuth.get());
     }
 
     @Test

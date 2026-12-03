@@ -36,6 +36,11 @@ export default function LoginPage() {
 
     const busy = isLoading || isSubmitting;
 
+    const isCredentialError =
+        error.toLowerCase().includes("mật khẩu không đúng") ||
+        error.toLowerCase().includes("tài khoản không tồn tại") ||
+        error.toLowerCase().includes("tài khoản hoặc mật khẩu không chính xác");
+
     const isPendingApproval =
         error.toLowerCase().includes("chờ admin") ||
         error.toLowerCase().includes("duyệt") ||
@@ -109,7 +114,7 @@ export default function LoginPage() {
 
                 {/* Account Pending Approval banner */}
                 {error && isPendingApproval && (
-                    <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/95 p-3.5 text-left text-xs leading-relaxed">
+                    <div role="alert" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/95 p-3.5 text-left text-xs leading-relaxed">
                         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600 mt-0.5">
                             <Clock size={16} />
                         </div>
@@ -124,12 +129,14 @@ export default function LoginPage() {
 
                 {/* Normal Error banner */}
                 {error && !isPendingApproval && (
-                    <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50/95 p-3.5 text-left text-xs leading-relaxed">
+                    <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50/95 p-3.5 text-left text-xs leading-relaxed">
                         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-600 mt-0.5">
                             <Info size={16} />
                         </div>
                         <div className="flex-1">
-                            <p className="font-semibold text-red-900">Không thể đăng nhập</p>
+                            <p className="font-semibold text-red-900">
+                                {isCredentialError ? "Sai thông tin đăng nhập" : "Không thể đăng nhập"}
+                            </p>
                             <p className="mt-0.5 text-red-700">{error}</p>
                         </div>
                     </div>
@@ -137,7 +144,7 @@ export default function LoginPage() {
 
                 {/* USERNAME / EMAIL INPUT */}
                 <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    <label htmlFor="login-username" className="block text-xs font-semibold text-slate-700 mb-1.5">
                         Tên đăng nhập hoặc Email <span className="text-red-500">*</span>
                     </label>
                     <Controller
@@ -151,6 +158,9 @@ export default function LoginPage() {
                                 <input
                                     {...field}
                                     type="text"
+                                    id="login-username"
+                                    aria-label="Tên đăng nhập hoặc Email"
+                                    aria-invalid={Boolean(errors.username)}
                                     autoComplete="username"
                                     disabled={busy}
                                     placeholder="admin@crm.local hoặc username"
@@ -171,13 +181,12 @@ export default function LoginPage() {
                 {/* PASSWORD INPUT */}
                 <div>
                     <div className="flex items-center justify-between mb-1.5">
-                        <label className="block text-xs font-semibold text-slate-700">
+                        <label htmlFor="login-password" className="block text-xs font-semibold text-slate-700">
                             Mật khẩu <span className="text-red-500">*</span>
                         </label>
                         <Link
                             to="/forgot-password"
                             className="text-xs font-semibold text-[#007f9b] hover:underline"
-                            tabIndex={-1}
                         >
                             Quên mật khẩu?
                         </Link>
@@ -193,6 +202,9 @@ export default function LoginPage() {
                                 <input
                                     {...field}
                                     type={showPassword ? "text" : "password"}
+                                    id="login-password"
+                                    aria-label="Mật khẩu"
+                                    aria-invalid={Boolean(errors.password)}
                                     autoComplete="current-password"
                                     disabled={busy}
                                     placeholder="Nhập mật khẩu của bạn"
@@ -241,7 +253,7 @@ export default function LoginPage() {
             </form>
 
             {/* DEV-ONLY COLLAPSIBLE QUICK DEMO LOGIN */}
-            {import.meta.env.DEV && (
+            {import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEMO_SHORTCUTS === "true" && (
                 <details className="mt-6 border-t border-slate-200/80 pt-4 text-xs group">
                     <summary className="font-semibold text-slate-400 hover:text-slate-600 cursor-pointer flex items-center justify-between select-none py-1">
                         <span>🛠 Dành cho nhà phát triển (Demo Credentials)</span>

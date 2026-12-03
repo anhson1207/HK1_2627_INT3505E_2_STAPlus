@@ -13,11 +13,8 @@ export default function AppearanceSettingsPage() {
     const [message, setMessage] = useState("");
     const [error, setError] = useState("");
 
-    const [selectedMode, setSelectedMode] = useState<ThemeMode>(mode);
+    const selectedMode = mode;
 
-    useEffect(() => {
-        setSelectedMode(mode);
-    }, [mode]);
 
     useEffect(() => {
         let isMounted = true;
@@ -40,7 +37,6 @@ export default function AppearanceSettingsPage() {
                         (data.themeMode === "light" ||
                             data.themeMode === "dark")
                     ) {
-                        setSelectedMode(data.themeMode as ThemeMode);
                         setMode(data.themeMode as ThemeMode);
                     }
                 }
@@ -58,7 +54,6 @@ export default function AppearanceSettingsPage() {
     }, [setMode]);
 
     const handleThemeSelect = (newMode: ThemeMode) => {
-        setSelectedMode(newMode);
         setMode(newMode);
     };
 

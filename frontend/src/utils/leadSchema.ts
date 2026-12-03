@@ -19,6 +19,8 @@ export const leadSchema = z.object({
     status: z.enum(["NEW", "CONTACTED", "QUALIFIED", "CONVERTED", "LOST"]),
 
     ownerName: z.string().trim().max(100, "Tên người phụ trách tối đa 100 ký tự").optional(),
+
+    notes: z.string().trim().max(1000, "Ghi chú tối đa 1000 ký tự").optional(),
 });
 
 export type LeadFormData = z.infer<typeof leadSchema>;

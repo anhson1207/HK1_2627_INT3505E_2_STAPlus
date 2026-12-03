@@ -25,7 +25,8 @@ export default function DealKanbanPage() {
         const loadDeals = async () => {
             try {
                 const response = await dealService.getDeals(0, 1000);
-                if (active) setDeals(response.content);
+                if (!active) return;
+                setDeals(response.content);
             } catch (loadError) {
                 if (active) setError(getDealErrorMessage(loadError));
             } finally {

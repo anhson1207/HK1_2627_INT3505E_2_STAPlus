@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Users, X, Search, Check, Loader2 } from "lucide-react";
 import { chatService } from "../../services/chatService";
 import { useChatStore } from "../../stores/chatStore";
@@ -15,7 +15,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ open, onClos
     const [search, setSearch] = useState("");
     const [users, setUsers] = useState<ChatUser[]>([]);
     const [selectedUserIds, setSelectedUserIds] = useState<Set<number>>(new Set());
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -24,16 +24,10 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ open, onClos
     const onlineUserIds = useChatStore((state) => state.onlineUserIds);
 
     const onCloseRef = useRef(onClose);
-    onCloseRef.current = onClose;
+    useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
 
     useEffect(() => {
-        if (!open) {
-            setName("");
-            setSearch("");
-            setSelectedUserIds(new Set());
-            setError(null);
-            return;
-        }
+        if (!open) return;
 
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === "Escape") onCloseRef.current();
@@ -41,11 +35,9 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ open, onClos
         window.addEventListener("keydown", handleKeyDown);
 
         let isCancelled = false;
-        setLoading(true);
-
-        const timer = setTimeout(async () => {
+        const loadAllColleagues = async () => {
             try {
-                const list = await chatService.searchUsers(search);
+                const list = await chatService.searchUsers("");
                 if (!isCancelled) {
                     setUsers(list);
                 }
@@ -54,14 +46,34 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ open, onClos
             } finally {
                 if (!isCancelled) setLoading(false);
             }
-        }, 150);
+        };
+        void loadAllColleagues();
 
         return () => {
             isCancelled = true;
-            clearTimeout(timer);
             window.removeEventListener("keydown", handleKeyDown);
         };
-    }, [open, search]);
+    }, [open]);
+
+    const filteredUsers = useMemo(() => {
+        const q = search
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/đ/g, "d")
+            .replace(/Đ/g, "d")
+            .toLowerCase()
+            .trim();
+        if (!q) return users;
+        return users.filter((u) => {
+            const hay = `${u.fullName ?? ""} ${u.username} ${u.email} ${u.role} ${u.department ?? ""}`
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/đ/g, "d")
+                .replace(/Đ/g, "d")
+                .toLowerCase();
+            return hay.includes(q);
+        });
+    }, [users, search]);
 
     if (!open) return null;
 
@@ -203,7 +215,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ open, onClos
                                     type="text"
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="Tìm theo tên hoặc email đồng nghiệp..."
+                                    placeholder="Tìm theo họ tên, email hoặc phòng ban..."
                                     className="w-full pl-9 pr-4 py-1.5 text-xs rounded-lg border border-(--crm-border) bg-(--crm-surface-subtle) text-(--crm-heading) placeholder:text-(--crm-text-muted) focus:bg-white focus:border-(--crm-primary) focus:outline-none transition-all"
                                 />
                             </div>
@@ -217,14 +229,15 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ open, onClos
                                 <Loader2 size={20} className="animate-spin text-(--crm-primary)" />
                                 <span className="text-xs mt-1.5">Đang tải danh sách nhân viên...</span>
                             </div>
-                        ) : users.length === 0 ? (
+                        ) : filteredUsers.length === 0 ? (
                             <p className="text-center text-xs text-(--crm-text-muted) py-8">
                                 Không tìm thấy nhân viên nào phù hợp
                             </p>
                         ) : (
-                            users.map((u) => {
+                            filteredUsers.map((u) => {
                                 const isSelected = selectedUserIds.has(u.id);
                                 const isOnline = onlineUserIds.has(u.id);
+                                const displayName = u.fullName?.trim() || u.username;
 
                                 return (
                                     <div
@@ -238,20 +251,23 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ open, onClos
                                     >
                                         <div className="flex items-center gap-2.5 min-w-0">
                                             <ChatAvatar
-                                                name={u.username}
+                                                name={displayName}
+                                                avatarUrl={u.avatarUrl}
                                                 isOnline={isOnline}
                                                 size="sm"
                                             />
                                             <div className="min-w-0">
                                                 <div className="flex items-center gap-1.5">
                                                     <p className="text-xs font-semibold text-(--crm-heading) truncate">
-                                                        {u.username}
+                                                        {displayName}
                                                     </p>
                                                     <span className="text-[10px] px-1 py-0.2 rounded bg-slate-100 text-slate-600">
                                                         {u.role}
                                                     </span>
                                                 </div>
-                                                <p className="text-[11px] text-(--crm-text-muted) truncate">{u.email}</p>
+                                                <p className="text-[11px] text-(--crm-text-muted) truncate">
+                                                    {u.email}{u.department ? ` · ${u.department}` : ""}
+                                                </p>
                                             </div>
                                         </div>
 

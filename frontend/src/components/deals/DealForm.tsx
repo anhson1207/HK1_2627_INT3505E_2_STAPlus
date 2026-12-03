@@ -208,29 +208,6 @@ export default function DealForm({
                 />
 
                 <Controller
-                    name="probability"
-                    control={control}
-                    render={({ field }) => (
-                        <TextField
-                            {...field}
-                            onChange={(event) =>
-                                field.onChange(Number(event.target.value))
-                            }
-                            label="Xác suất (%)"
-                            type="number"
-                            required
-                            fullWidth
-                            disabled={isSubmitting}
-                            error={!!errors.probability}
-                            helperText={errors.probability?.message}
-                            slotProps={{
-                                htmlInput: { min: 0, max: 100 },
-                            }}
-                        />
-                    )}
-                />
-
-                <Controller
                     name="expectedCloseDate"
                     control={control}
                     render={({ field }) => (

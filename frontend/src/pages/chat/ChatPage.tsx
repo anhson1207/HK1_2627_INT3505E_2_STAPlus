@@ -65,6 +65,7 @@ export default function ChatPage() {
                 } flex-1 h-full min-w-0`}
             >
                 <ChatWindow
+                    key={activeConversationId ?? "empty"}
                     onBack={() => setActiveConversationId(null)}
                     onOpenDirectModal={() => setOpenDirectModal(true)}
                     onOpenGroupModal={() => setOpenGroupModal(true)}
@@ -104,8 +105,8 @@ export default function ChatPage() {
             )}
 
             {/* Standalone Modals triggered by ChatWindow empty state */}
-            <DirectChatModal open={openDirectModal} onClose={() => setOpenDirectModal(false)} />
-            <CreateGroupModal open={openGroupModal} onClose={() => setOpenGroupModal(false)} />
+            {openDirectModal && <DirectChatModal open={openDirectModal} onClose={() => setOpenDirectModal(false)} />}
+            {openGroupModal && <CreateGroupModal open={openGroupModal} onClose={() => setOpenGroupModal(false)} />}
             <ChatMediaLightbox />
         </div>
     );

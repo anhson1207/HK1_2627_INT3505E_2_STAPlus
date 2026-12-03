@@ -44,6 +44,7 @@ export interface RegisterRequest {
 
 export interface LoginResponse extends AuthUser {
     token: string;
+    refreshToken?: string;
     message: string;
     userId?: number;
 }

@@ -20,8 +20,8 @@ export default function LeadSourceBadge({ source, className = "" }: LeadSourceBa
     const label = getLeadSourceLabel(source);
     const normalized = (source || "OTHER").toUpperCase();
 
-    let variant = "other";
-    let Icon = Tag;
+    let variant: string;
+    let Icon: typeof Tag;
 
     switch (normalized) {
         case "WEBSITE":

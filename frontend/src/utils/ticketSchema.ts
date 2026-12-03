@@ -6,6 +6,7 @@ export const ticketSchema = z.object({
     customerId: z.number().int().positive("Vui lòng chọn khách hàng"),
     priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]),
     status: z.enum(["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"]),
+    supportId: z.number().int().positive().nullable().optional(),
     assignedTo: z.string().trim().optional(),
 });
 

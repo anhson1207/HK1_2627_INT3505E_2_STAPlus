@@ -125,7 +125,7 @@ export const ConversationMediaArchive: React.FC<ConversationMediaArchiveProps> =
         files: [],
         links: [],
     });
-    const [loading, setLoading] = useState(false);
+    const [settledKey, setSettledKey] = useState<string | null>(null);
     const [downloadingId, setDownloadingId] = useState<number | null>(null);
 
     // Sync archive only after persisted DB messages settle (avoids racing ahead of POST /messages while optimistic temp messages are in flight)
@@ -144,9 +144,11 @@ export const ConversationMediaArchive: React.FC<ConversationMediaArchiveProps> =
     });
     const setPreviewMedia = useChatStore((state) => state.setPreviewMedia);
 
+    const requestKey = `${conversationId}:${archiveSyncKey}`;
+    const loading = settledKey !== requestKey;
+
     useEffect(() => {
         let active = true;
-        setLoading(true);
         chatService
             .getConversationArchive(conversationId)
             .then((data) => {
@@ -164,13 +166,13 @@ export const ConversationMediaArchive: React.FC<ConversationMediaArchiveProps> =
                 }
             })
             .finally(() => {
-                if (active) setLoading(false);
+                if (active) setSettledKey(requestKey);
             });
 
         return () => {
             active = false;
         };
-    }, [conversationId, archiveSyncKey]);
+    }, [conversationId, archiveSyncKey, requestKey]);
 
     const totalItems = useMemo(
         () => archive.media.length + archive.files.length + archive.links.length,

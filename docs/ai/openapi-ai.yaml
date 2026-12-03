@@ -1,0 +1,262 @@
+openapi: 3.0.3
+info:
+  title: STAPlus CRM — AI Lead Scoring Service API
+  version: 1.0.0
+  description: |
+    Đặc tả OpenAPI 3.0 cho **STAPlus AI Lead Scoring Service** (FastAPI, Python 3.13, port `8089`), truy cập qua **API Gateway** (`http://localhost:8080/api/v1/ai/**`).
+
+    ### Bài toán Machine Learning
+    - **AI Lead Scoring (`lead-scoring-v1`)**: Dự đoán xác suất một Lead chuyển đổi thành Customer trong **30 ngày** (`conversionProbability`, `score`, `priority`, SHAP `explanations`, `recommendedActions`).
+    - Mô hình `v1` mang nhãn `modelStatus: "DEMO"` (huấn luyện trên dữ liệu B2B tổng hợp tách biệt tại `backend/ai-service/datasets/lead_training_v1.csv`).
+
+    ### Bảo mật & Phân quyền
+    - Bắt buộc JWT Bearer Token (`HS256`/`HS384`/`HS512`).
+    - `ADMIN` / `MANAGER`: Truy cập toàn bộ endpoint Lead Scoring và `/api/v1/ai/models/**`.
+    - `SALES`: Chỉ chấm điểm/xếp hạng các Lead thuộc quyền phụ trách (`403` nếu truy cập Lead của SALES khác — chống IDOR); không được truy cập `/api/v1/ai/models/**`.
+    - `SUPPORT`: Bị chặn (`403 Forbidden`).
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+  - url: http://localhost:8089
+    description: Direct AI Service (Health/Ready)
+tags:
+  - name: AI Lead Scoring
+    description: Chấm điểm, xếp hạng và giải thích khả năng chuyển đổi Lead trong 30 ngày
+  - name: AI Models & Health
+    description: Quản trị mô hình (ADMIN) và kiểm tra sức khỏe service
+security:
+  - BearerAuth: []
+paths:
+  /health:
+    get:
+      tags: [AI Models & Health]
+      summary: Liveness probe (trực tiếp port 8089)
+      security: []
+      responses:
+        "200":
+          description: AI Service UP & Ready
+  /ready:
+    get:
+      tags: [AI Models & Health]
+      summary: Readiness probe (trực tiếp port 8089)
+      security: []
+      responses:
+        "200":
+          description: Đã nạp mô hình `lead_scoring/v1`
+        "503":
+          description: Mô hình chưa sẵn sàng hoặc AI_ENABLED=false
+  /api/v1/ai/leads/{leadId}/predict:
+    post:
+      tags: [AI Lead Scoring]
+      summary: Thực hiện dự đoán AI Lead Scoring cho 1 Lead
+      parameters:
+        - name: leadId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: forceRefresh
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Kết quả chấm điểm Lead cùng SHAP explanations và hành động gợi ý
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadPredictionResponse"
+        "401":
+          description: Chưa xác thực JWT
+        "403":
+          description: Sai quyền RBAC hoặc IDOR
+        "404":
+          description: Không tìm thấy Lead
+        "409":
+          description: Lead đã kết thúc (CONVERTED/LOST)
+        "503":
+          description: AI đang tắt hoặc dịch vụ nguồn không phản hồi
+  /api/v1/ai/leads/{leadId}/score:
+    get:
+      tags: [AI Lead Scoring]
+      summary: Lấy điểm AI Lead Scoring (ưu tiên cache theo feature hash)
+      parameters:
+        - name: leadId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Điểm Lead hiện tại (`cached: true/false`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadPredictionResponse"
+        "401":
+          description: Chưa xác thực JWT
+        "403":
+          description: Sai quyền RBAC hoặc IDOR
+        "404":
+          description: Không tìm thấy Lead
+  /api/v1/ai/leads/predict-batch:
+    post:
+      tags: [AI Lead Scoring]
+      summary: Chấm điểm hàng loạt tối đa 50 Lead
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadBatchPredictRequest"
+      responses:
+        "200":
+          description: Danh sách kết quả chấm điểm Lead
+        "422":
+          description: `leadIds` rỗng hoặc vượt quá 50 phần tử
+  /api/v1/ai/leads/ranking:
+    get:
+      tags: [AI Lead Scoring]
+      summary: Xếp hạng Lead đang chăm sóc theo điểm tiềm năng AI
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        - name: priority
+          in: query
+          schema:
+            $ref: "#/components/schemas/LeadPriority"
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: sortDir
+          in: query
+          schema:
+            type: string
+            enum: [desc, asc]
+            default: desc
+      responses:
+        "200":
+          description: Danh sách Lead đã xếp hạng và phân bố mức ưu tiên
+  /api/v1/ai/models:
+    get:
+      tags: [AI Models & Health]
+      summary: Thông tin mô hình Lead Scoring đang hoạt động (chỉ ADMIN/MANAGER)
+      responses:
+        "200":
+          description: Danh sách mô hình hoạt động
+        "403":
+          description: Không đủ quyền
+  /api/v1/ai/models/{modelType}/metrics:
+    get:
+      tags: [AI Models & Health]
+      summary: Chi tiết metrics đánh giá mô hình Lead Scoring (chỉ ADMIN/MANAGER)
+      parameters:
+        - name: modelType
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [lead_scoring, lead]
+      responses:
+        "200":
+          description: Toàn bộ metadata đánh giá (ROC-AUC, PR-AUC, Brier, Precision@K, Permutation Importance)
+        "403":
+          description: Không đủ quyền
+        "404":
+          description: Không tìm thấy loại mô hình
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    LeadPriority:
+      type: string
+      enum: [VERY_HIGH, HIGH, MEDIUM, LOW, VERY_LOW]
+    FeatureExplanation:
+      type: object
+      properties:
+        featureName:
+          type: string
+        displayName:
+          type: string
+        featureValue:
+          oneOf:
+            - type: number
+            - type: string
+            - type: boolean
+        impactDirection:
+          type: string
+          enum: [POSITIVE, NEGATIVE, NEUTRAL]
+        importance:
+          type: number
+        description:
+          type: string
+    LeadPredictionResponse:
+      type: object
+      properties:
+        leadId:
+          type: integer
+          format: int64
+        conversionProbability:
+          type: number
+          minimum: 0
+          maximum: 1
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        priority:
+          $ref: "#/components/schemas/LeadPriority"
+        predictionHorizonDays:
+          type: integer
+          example: 30
+        modelVersion:
+          type: string
+          example: lead-scoring-v1
+        modelStatus:
+          type: string
+          example: DEMO
+        explanations:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeatureExplanation"
+        recommendedActions:
+          type: array
+          items:
+            type: string
+        predictedAt:
+          type: string
+          format: date-time
+        cached:
+          type: boolean
+    LeadBatchPredictRequest:
+      type: object
+      required: [leadIds]
+      properties:
+        leadIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: integer
+            format: int64
+        forceRefresh:
+          type: boolean
+          default: false

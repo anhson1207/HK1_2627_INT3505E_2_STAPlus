@@ -1,20 +1,34 @@
-import { Eye, MoreHorizontal, Pencil, Trash2, UserCheck, UserRoundSearch } from "lucide-react";
+import { ArrowUpDown, Eye, MoreHorizontal, Pencil, Trash2, UserCheck, UserRoundSearch } from "lucide-react";
 import { IconButton, Menu, MenuItem } from "@mui/material";
 import { useState, type MouseEvent } from "react";
 
+import type { LeadAiRankingItem } from "../../types/ai";
 import type { Lead } from "../../types/lead";
+import { LeadPriorityBadge } from "../ai/PriorityBadge";
 import LeadSourceBadge from "./LeadSourceBadge";
 import StatusChip from "../common/StatusChip";
 
 interface LeadTableProps {
     leads: Lead[];
+    aiScores?: Record<number, LeadAiRankingItem>;
+    sortByAi?: "none" | "desc" | "asc";
+    onToggleSortByAi?: () => void;
     onView: (lead: Lead) => void;
     onEdit: (lead: Lead) => void;
     onDelete: (lead: Lead) => void;
     onConvert?: (lead: Lead) => void;
 }
 
-export default function LeadTable({ leads, onView, onEdit, onDelete, onConvert }: LeadTableProps) {
+export default function LeadTable({
+    leads,
+    aiScores,
+    sortByAi = "none",
+    onToggleSortByAi,
+    onView,
+    onEdit,
+    onDelete,
+    onConvert,
+}: LeadTableProps) {
     const [menu, setMenu] = useState<{ anchor: HTMLElement; lead: Lead } | null>(null);
 
     const openMenu = (event: MouseEvent<HTMLElement>, lead: Lead) => {
@@ -45,51 +59,82 @@ export default function LeadTable({ leads, onView, onEdit, onDelete, onConvert }
                 <table className="crm-table">
                     <thead>
                         <tr className="border-b border-(--crm-border) bg-(--crm-surface-subtle)">
-                            <th style={{ width: "19%" }} className="px-4 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Tên Lead</th>
-                            <th style={{ width: "19%" }} className="px-4 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Email</th>
-                            <th style={{ width: "12%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Số điện thoại</th>
-                            <th style={{ width: "13%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Nguồn</th>
+                            <th style={{ width: "18%" }} className="px-4 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Tên Lead</th>
+                            <th style={{ width: "17%" }} className="px-4 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Email</th>
+                            <th style={{ width: "11%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Số điện thoại</th>
+                            <th style={{ width: "11%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Nguồn</th>
                             <th style={{ width: "11%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Trạng thái</th>
-                            <th style={{ width: "18%" }} className="px-4 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Phụ trách</th>
-                            <th style={{ width: "8%" }} className="px-2 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Thao tác</th>
+                            <th style={{ width: "13%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">
+                                {onToggleSortByAi ? (
+                                    <button
+                                        type="button"
+                                        onClick={onToggleSortByAi}
+                                        title="Sắp xếp theo điểm tiềm năng AI (dự đoán chuyển đổi 30 ngày)"
+                                        className={`inline-flex items-center gap-1 hover:text-(--crm-primary) ${sortByAi !== "none" ? "text-(--crm-primary)" : ""}`}
+                                    >
+                                        <span>AI Score</span>
+                                        <ArrowUpDown size={13} />
+                                    </button>
+                                ) : (
+                                    "AI Score"
+                                )}
+                            </th>
+                            <th style={{ width: "13%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Phụ trách</th>
+                            <th style={{ width: "6%" }} className="px-2 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Thao tác</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {leads.map((lead) => (
+                        {leads.map((lead) => {
+                            const ai = aiScores?.[lead.id];
+                            return (
                             <tr
                                 key={lead.id}
                                 className="cursor-pointer border-b border-(--crm-border-subtle) transition last:border-b-0 hover:bg-(--crm-surface-subtle)"
                                 onClick={() => onView(lead)}
                             >
-                                <td className="px-5 py-4 text-center">
+                                <td className="px-4 py-4 text-center">
                                     <p className="truncate text-center text-sm font-semibold text-(--crm-heading)" title={`${lead.firstName} ${lead.lastName}`}>{lead.firstName} {lead.lastName}</p>
                                     <p className="mt-1.5 truncate text-center text-xs text-(--crm-text-muted)" title={lead.company || "Chưa có công ty"}>{lead.company || "Chưa có công ty"}</p>
                                 </td>
-                                <td className="px-5 py-4 text-center text-sm text-(--crm-text-secondary)">
+                                <td className="px-4 py-4 text-center text-sm text-(--crm-text-secondary)">
                                     <span className="block truncate text-center" title={lead.email}>{lead.email}</span>
                                 </td>
                                 <td className="whitespace-nowrap px-3 py-4 text-center text-sm text-(--crm-text-secondary)">{lead.phone}</td>
                                 <td className="whitespace-nowrap px-2 py-4 text-center text-sm text-(--crm-text-secondary)">
                                     <LeadSourceBadge source={lead.source} />
                                 </td>
-                                <td className="whitespace-nowrap px-5 py-4 text-center"><StatusChip status={lead.status} /></td>
-                                <td className="px-4 py-4 text-center">
+                                <td className="whitespace-nowrap px-3 py-4 text-center"><StatusChip status={lead.status} /></td>
+                                <td className="whitespace-nowrap px-3 py-4 text-center">
+                                    {ai && lead.status !== "CONVERTED" && lead.status !== "LOST" ? (
+                                        <div
+                                            className="inline-flex w-[116px] items-center gap-2"
+                                            title={`Xác suất chuyển đổi 30 ngày: ${(ai.conversionProbability * 100).toFixed(1)}% · Cập nhật: ${new Date(ai.predictedAt).toLocaleString("vi-VN")}`}
+                                        >
+                                            <span className="w-6 shrink-0 text-right text-sm font-bold tabular-nums text-(--crm-heading)">{ai.score}</span>
+                                            <LeadPriorityBadge priority={ai.priority} />
+                                        </div>
+                                    ) : (
+                                        <span className="inline-block w-[116px] text-center text-xs text-(--crm-text-muted)">—</span>
+                                    )}
+                                </td>
+                                <td className="px-3 py-4 text-center">
                                     {lead.ownerName ? (
-                                        <div className="inline-flex w-[150px] items-center gap-2.5 text-left overflow-hidden">
+                                        <div className="inline-flex w-[140px] items-center gap-2 text-left overflow-hidden">
                                             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-(--crm-info-soft) text-xs font-semibold text-(--crm-primary)">
                                                 {lead.ownerName.trim().charAt(0).toLocaleUpperCase("vi")}
                                             </div>
                                             <span className="truncate text-sm text-(--crm-text-secondary)" title={lead.ownerName}>{lead.ownerName}</span>
                                         </div>
-                                    ) : <span className="inline-block w-[150px] text-center text-sm text-(--crm-text-muted)">Chưa phân công</span>}
+                                    ) : <span className="inline-block w-[140px] text-center text-sm text-(--crm-text-muted)">Chưa phân công</span>}
                                 </td>
-                                <td className="px-4 py-4 text-center">
+                                <td className="px-2 py-4 text-center">
                                     <IconButton size="small" aria-label={`Thao tác với ${lead.firstName} ${lead.lastName}`} onClick={(event) => openMenu(event, lead)}>
                                         <MoreHorizontal size={18} />
                                     </IconButton>
                                 </td>
                             </tr>
-                        ))}
+                            );
+                        })}
                     </tbody>
                 </table>
             </div>

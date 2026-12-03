@@ -67,7 +67,11 @@ export default function CustomerDeals({ deals, customerId }: CustomerDealsProps)
                     </thead>
                     <tbody>
                         {deals.map((deal) => {
-                            const stage = stageConfig[deal.stage];
+                            const normalizedStage = String(deal.stage || "NEW").toUpperCase() as CustomerDealStage;
+                            const stage = stageConfig[normalizedStage] ?? {
+                                label: deal.stage || "Mới",
+                                className: "crm-status--new",
+                            };
                             return (
                                 <tr
                                     key={deal.id}

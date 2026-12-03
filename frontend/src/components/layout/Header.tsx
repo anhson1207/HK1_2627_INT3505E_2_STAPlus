@@ -20,6 +20,9 @@ interface HeaderProps {
 function getPageName(pathname: string) {
     if (pathname === "/dashboard") return "Tổng quan";
     if (pathname.startsWith("/notifications")) return "Thông báo";
+    if (pathname === "/reminders/new") return "Lịch nhắc / Tạo mới";
+    if (/^\/reminders\/\d+\/edit$/.test(pathname)) return "Lịch nhắc / Chỉnh sửa";
+    if (pathname.startsWith("/reminders")) return "Lịch nhắc";
 
     // Lead Routes
     if (pathname === "/leads/new") return "Lead / Thêm mới";

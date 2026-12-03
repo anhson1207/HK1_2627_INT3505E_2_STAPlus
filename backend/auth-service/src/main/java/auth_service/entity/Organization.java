@@ -6,13 +6,24 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "organizations")
+@Table(name = "organizations", uniqueConstraints = @UniqueConstraint(name = "uk_organizations_singleton", columnNames = "singleton_slot"))
+@org.hibernate.annotations.Check(constraints = "singleton_slot = 1")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class Organization {
+
+    // Each deployment owns exactly one organization, including concurrent setup requests.
+    @Column(name = "singleton_slot", nullable = false, columnDefinition = "integer default 1")
+    @Builder.Default
+    @Setter(AccessLevel.NONE)
+    private Integer singletonSlot = 1;
+
+    @Version
+    @Column(columnDefinition = "bigint default 0")
+    private Long version;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

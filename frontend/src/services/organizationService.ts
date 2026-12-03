@@ -11,18 +11,8 @@ export const organizationService = {
      * Get system setup status (public endpoint).
      */
     async getSetupStatus(): Promise<SetupStatus> {
-        try {
-            const res = await authApi.get<SetupStatus>("/api/v1/setup/status");
-            return res.data;
-        } catch {
-            return {
-                setupCompleted: true,
-                hasOrganization: true,
-                organizationName: "STAplus crm",
-                allowPublicSetup: false,
-                userCount: 1,
-            };
-        }
+        const { data } = await authApi.get<SetupStatus>("/api/v1/setup/status");
+        return data;
     },
 
     /**

@@ -1,4 +1,5 @@
 import { Alert, Button, CircularProgress } from "@mui/material";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -34,15 +35,48 @@ export default function ReminderEditPage() {
         return () => { active = false; };
     }, [reminderId]);
 
+    const handleBack = () => {
+        if (window.history.length > 1) {
+            navigate(-1);
+        } else {
+            navigate("/reminders");
+        }
+    };
+
     const submit = async (data: ReminderFormData) => {
         setSubmitError("");
         try {
             await reminderService.updateReminder(reminderId, { title: data.title, description: data.description, dueAt: new Date(`${data.dueDate}T${data.dueTime}:00`).toISOString(), entityType: data.entityType, entityId: data.entityId, ownerName: data.ownerName });
-            navigate("/reminders", { replace: true, state: { message: "Đã cập nhật nhắc việc" } });
+            handleBack();
         } catch (error) { setSubmitError(error instanceof Error ? error.message : "Không thể cập nhật nhắc việc."); }
     };
 
     if (loading) return <div className="flex min-h-64 items-center justify-center"><CircularProgress /></div>;
-    if (loadError || !reminder) return <Alert severity="error" action={<Button color="inherit" onClick={() => navigate("/reminders")}>Về danh sách</Button>}>{loadError || "Không tìm thấy nhắc việc."}</Alert>;
-    return <div className="max-w-4xl"><div className="mb-6"><h1 className="crm-page-title">Chỉnh sửa nhắc việc</h1><p className="crm-page-description">{reminder.title}</p></div><div className="crm-card crm-card__body"><ReminderForm initialData={{ ...reminder, ...toLocalInputParts(reminder.dueAt) }} onSubmit={submit} onCancel={() => navigate("/reminders")} submitLabel="Lưu thay đổi" serverError={submitError} /></div></div>;
+    if (loadError || !reminder) return <Alert severity="error" action={<Button color="inherit" onClick={handleBack}>Quay lại</Button>}>{loadError || "Không tìm thấy nhắc việc."}</Alert>;
+    return (
+        <div className="max-w-4xl">
+            <div className="mb-4">
+                <button
+                    type="button"
+                    onClick={handleBack}
+                    className="inline-flex items-center gap-2 text-sm text-(--crm-text-secondary) hover:text-(--crm-heading)"
+                >
+                    <ArrowLeft size={17} /> Quay lại
+                </button>
+            </div>
+            <div className="mb-6">
+                <h1 className="crm-page-title">Chỉnh sửa nhắc việc</h1>
+                <p className="crm-page-description">{reminder.title}</p>
+            </div>
+            <div className="crm-card crm-card__body">
+                <ReminderForm
+                    initialData={{ ...reminder, ...toLocalInputParts(reminder.dueAt) }}
+                    onSubmit={submit}
+                    onCancel={handleBack}
+                    submitLabel="Lưu thay đổi"
+                    serverError={submitError}
+                />
+            </div>
+        </div>
+    );
 }

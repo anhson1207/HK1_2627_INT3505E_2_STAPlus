@@ -1,11 +1,11 @@
 import { isAxiosError } from "axios";
 import api from "./api";
-import { getSalesOwnerName } from "./leadService";
+import { ensureSalesDirectoryLoaded, getSalesOwnerName } from "./leadService";
 import { customerMockApi } from "../mocks/customerMockApi";
 import type { Customer, CustomerPayload, CustomerStatus } from "../types/customer";
 import type { ActivityType, CustomerActivity } from "../types/customer360";
 
-const useCustomerMockApi = import.meta.env.VITE_USE_CUSTOMER_MOCK_API === "true";
+const useCustomerMockApi = import.meta.env.DEV && import.meta.env.VITE_USE_CUSTOMER_MOCK_API === "true";
 
 interface BackendCustomerActivity {
     id: number;
@@ -108,15 +108,18 @@ export const customerService = {
 
         const safePage = Math.max(0, page);
         const safeSize = Math.min(Math.max(1, size), 100);
-        const response = await api.get<BackendPageResponse<BackendCustomer>>("/customers", {
-            params: {
-                page: safePage,
-                size: safeSize,
-                q: search?.trim() || undefined,
-                status: status || undefined,
-                assignedUserId: assignedUserId || undefined,
-            },
-        });
+        const [, response] = await Promise.all([
+            ensureSalesDirectoryLoaded(),
+            api.get<BackendPageResponse<BackendCustomer>>("/customers", {
+                params: {
+                    page: safePage,
+                    size: safeSize,
+                    q: search?.trim() || undefined,
+                    status: status || undefined,
+                    assignedUserId: assignedUserId || undefined,
+                },
+            }),
+        ]);
         return {
             content: response.data.content.map(mapBackendCustomerToFrontend),
             page: response.data.page,
@@ -129,7 +132,10 @@ export const customerService = {
     getCustomerById: async (id: number): Promise<Customer> => {
         if (useCustomerMockApi) return customerMockApi.getCustomerById(id);
 
-        const response = await api.get<BackendCustomer>(`/customers/${id}`);
+        const [, response] = await Promise.all([
+            ensureSalesDirectoryLoaded(),
+            api.get<BackendCustomer>(`/customers/${id}`),
+        ]);
         return mapBackendCustomerToFrontend(response.data);
     },
 

@@ -1,0 +1,59 @@
+# =============================================================================
+# STAPlus CRM — Demo Environment Overlay (Source Build)
+# Enables versioned, idempotent, resumable seeding of:
+#   - Công ty Thương mại CRM + 21 accounts (1 ADMIN, 10 SALES, 10 SUPPORT) via auth-service
+#   - 200 Leads, 100 Customers, 300 Activities, 80 Deals, 100 Tickets, 60 Reminders,
+#     100 Notifications, 30 Direct + 5 Group Chats, 500 Messages via seed-demo
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build
+# =============================================================================
+
+services:
+  auth-service:
+    environment:
+      APP_DEMO_SEED_ENABLED: "true"
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-Admin@123}
+      DEMO_SALES_PASSWORD: ${DEMO_SALES_PASSWORD:-Sales@123}
+      DEMO_SUPPORT_PASSWORD: ${DEMO_SUPPORT_PASSWORD:-Support@123}
+
+  seed-demo:
+    build:
+      context: .
+      dockerfile: docker/seeder/Dockerfile
+      args:
+        APP_VERSION: ${IMAGE_TAG:-1.0.1}
+        GIT_SHA: ${GIT_SHA:-dev}
+        BUILD_DATE: ${BUILD_DATE:-unknown}
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}demo-seeder:${IMAGE_TAG:-1.0.1}
+    container_name: ${STACK_PREFIX:-staplus}-seed-demo
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      lead-service:
+        condition: service_healthy
+      customer-service:
+        condition: service_healthy
+      sales-service:
+        condition: service_healthy
+      support-service:
+        condition: service_healthy
+      chat-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+      analytics-service:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      CRM_DEMO_MODE: "true"
+      DEMO_SEED_VERSION: ${DEMO_SEED_VERSION:-demo-v1.0.0}
+    networks:
+      - staplus-net
+    mem_limit: 256m

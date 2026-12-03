@@ -43,8 +43,16 @@ export default function ReminderForm({ initialData, onSubmit, onCancel, serverEr
                     const result = await leadService.getLeads({ page: 0, size: 1000 });
                     options = result.content.map((lead) => ({ id: lead.id, name: `${lead.firstName} ${lead.lastName}`.trim() }));
                 } else if (entityType === "CUSTOMER") {
-                    const result = await customerService.getCustomers(0, 1000);
+                    const result = await customerService.getCustomers(0, 100);
                     options = result.content.map((customer) => ({ id: customer.id, name: customer.name }));
+                    if (initialData?.entityId && !options.some((c) => c.id === initialData.entityId)) {
+                        try {
+                            const target = await customerService.getCustomerById(initialData.entityId);
+                            options = [{ id: target.id, name: target.name }, ...options];
+                        } catch {
+                            // ignore
+                        }
+                    }
                 } else {
                     const result = await dealService.getDeals(0, 1000);
                     options = result.content.map((deal) => ({ id: deal.id, name: deal.name }));
@@ -58,7 +66,7 @@ export default function ReminderForm({ initialData, onSubmit, onCancel, serverEr
         };
         void load();
         return () => { active = false; };
-    }, [entityType]);
+    }, [entityType, initialData?.entityId]);
 
     const handleTypeChange = (value: ReminderEntityType) => {
         setValue("entityType", value);

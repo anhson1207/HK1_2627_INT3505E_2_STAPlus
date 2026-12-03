@@ -1,0 +1,111 @@
+name: Docker Build & Vulnerability Scan
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "docker/**"
+      - "docker-compose*.yml"
+      - "scripts/demo-data/**"
+      - ".github/workflows/docker-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: docker-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-scan:
+    name: Build & Scan (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api-gateway
+            context: ./backend/api-gateway
+            dockerfile: ./backend/api-gateway/Dockerfile
+          - name: auth-service
+            context: ./backend/auth-service
+            dockerfile: ./backend/auth-service/Dockerfile
+          - name: lead-service
+            context: ./backend/lead-service
+            dockerfile: ./backend/lead-service/Dockerfile
+          - name: customer-service
+            context: ./backend/customer-service
+            dockerfile: ./backend/customer-service/Dockerfile
+          - name: sales-service
+            context: ./backend/sales-service
+            dockerfile: ./backend/sales-service/Dockerfile
+          - name: support-service
+            context: ./backend/support-service
+            dockerfile: ./backend/support-service/Dockerfile
+          - name: chat-service
+            context: ./backend/chat-service
+            dockerfile: ./backend/chat-service/Dockerfile
+          - name: notification-service
+            context: ./backend/notification-service
+            dockerfile: ./backend/notification-service/Dockerfile
+          - name: analytics-service
+            context: ./backend/analytics-service
+            dockerfile: ./backend/analytics-service/Dockerfile
+          - name: ai-service
+            context: ./backend/ai-service
+            dockerfile: ./backend/ai-service/Dockerfile
+          - name: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
+          - name: demo-seeder
+            context: .
+            dockerfile: ./docker/seeder/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image with BuildKit cache
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          load: true
+          tags: staplus-ci/${{ matrix.name }}:ci-${{ github.sha }}
+          build-args: |
+            APP_VERSION=${{ github.ref_name }}
+            GIT_SHA=${{ github.sha }}
+            BUILD_DATE=${{ github.event.head_commit.timestamp }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Verify non-root user & OCI labels
+        run: |
+          docker inspect --format '{{json .Config.Labels}}' staplus-ci/${{ matrix.name }}:ci-${{ github.sha }}
+          if [ "${{ matrix.name }}" != "frontend" ]; then
+            USER_VAL=$(docker inspect --format '{{.Config.User}}' staplus-ci/${{ matrix.name }}:ci-${{ github.sha }})
+            echo "Container user: ${USER_VAL}"
+            test "${USER_VAL}" = "appuser"
+          fi
+
+      - name: Trivy vulnerability gate (fail on fixable CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: staplus-ci/${{ matrix.name }}:ci-${{ github.sha }}
+          format: table
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Trivy vulnerability report (HIGH visibility)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: staplus-ci/${{ matrix.name }}:ci-${{ github.sha }}
+          format: table
+          severity: HIGH
+          ignore-unfixed: false
+          exit-code: "0"

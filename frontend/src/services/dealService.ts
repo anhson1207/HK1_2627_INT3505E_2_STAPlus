@@ -79,8 +79,12 @@ export interface BackendDealListResponse {
 
 // Cache for customer names
 const customerNameCache = new Map<number, string>();
-const getDealsUrl = (path = "") =>
-    `${(api.defaults.baseURL || "http://localhost:8080").replace(/\/api\/v1\/?$/, "")}/deals${path}`;
+const getDealsUrl = (path = "") => {
+    const base = (api.defaults.baseURL || "http://localhost:8080").replace(/\/api\/v1\/?$/, "");
+    // Resolve absolute origin when api.defaults.baseURL is a relative path (/api/v1) so Axios doesn't prepend /api/v1
+    const resolvedBase = base || (typeof window !== "undefined" ? window.location.origin : "");
+    return `${resolvedBase}/deals${path}`;
+};
 
 
 async function ensureCustomerNamesLoaded(customerIds: number[]) {

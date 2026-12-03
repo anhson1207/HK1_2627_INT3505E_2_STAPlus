@@ -26,7 +26,7 @@ export default function DealCard({ deal, onView }: DealCardProps) {
             </div>
             <p className="crm-kanban-card__customer">{deal.customerName}</p>
             <p className="crm-kanban-card__value mt-3">{formatVND(deal.value)}</p>
-            <div className="crm-kanban-card__footer crm-muted text-xs"><span>{deal.probability}% xác suất</span><span>{deal.ownerName || "—"}</span></div>
+            <div className="crm-kanban-card__footer crm-muted text-xs"><span>{deal.ownerName || "—"}</span></div>
         </article>
     );
 }

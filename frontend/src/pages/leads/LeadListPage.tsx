@@ -10,8 +10,10 @@ import LeadAssignmentModal from "../../components/leads/LeadAssignmentModal";
 import LeadChannelsModal from "../../components/leads/LeadChannelsModal";
 import LeadImportModal from "../../components/leads/LeadImportModal";
 import LeadTable from "../../components/leads/LeadTable";
+import { aiService } from "../../services/aiService";
 import { getErrorMessage, leadService, type LeadListResponse } from "../../services/leadService";
 import { useAuthStore } from "../../stores/authStore";
+import type { LeadAiPriority, LeadAiRankingItem } from "../../types/ai";
 import type { Lead, LeadSource, LeadStatus } from "../../types/lead";
 import { LEAD_SOURCE_OPTIONS, LEAD_STATUS_OPTIONS } from "../../utils/constants";
 
@@ -33,6 +35,9 @@ export default function LeadListPage() {
     const deferredSearch = useDeferredValue(search);
     const [status, setStatus] = useState<LeadStatus | "">("");
     const [source, setSource] = useState<LeadSource | "">("");
+    const [aiPriorityFilter, setAiPriorityFilter] = useState<LeadAiPriority | "">("");
+    const [sortByAi, setSortByAi] = useState<"none" | "desc" | "asc">("none");
+    const [aiScores, setAiScores] = useState<Record<number, LeadAiRankingItem>>({});
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [leadToConvert, setLeadToConvert] = useState<Lead | null>(null);
@@ -73,6 +78,40 @@ export default function LeadListPage() {
         void loadLeads();
         return () => { active = false; };
     }, [deferredSearch, page, pageSize, refreshKey, source, status, isSales, user?.id]);
+
+    useEffect(() => {
+        if (!user || (user.role !== "ADMIN" && user.role !== "MANAGER" && user.role !== "SALES")) return;
+        let active = true;
+        void aiService
+            .getLeadRanking({ page: 0, size: 100 })
+            .then((ranking) => {
+                if (!active) return;
+                const map: Record<number, LeadAiRankingItem> = {};
+                ranking.content.forEach((item) => {
+                    map[item.leadId] = item;
+                });
+                setAiScores(map);
+            })
+            .catch(() => {
+                // Graceful degradation: Leads page keeps working if AI service is down
+            });
+        return () => { active = false; };
+    }, [refreshKey, user]);
+
+    const visibleLeads = useMemo(() => {
+        let items = result.content;
+        if (aiPriorityFilter) {
+            items = items.filter((lead) => aiScores[lead.id]?.priority === aiPriorityFilter);
+        }
+        if (sortByAi !== "none") {
+            items = [...items].sort((a, b) => {
+                const sa = aiScores[a.id]?.score ?? -1;
+                const sb = aiScores[b.id]?.score ?? -1;
+                return sortByAi === "desc" ? sb - sa : sa - sb;
+            });
+        }
+        return items;
+    }, [result.content, aiPriorityFilter, sortByAi, aiScores]);
 
     const pageNumbers = useMemo(() => {
         if (result.totalPages <= 1) return result.totalPages === 1 ? [0] : [];
@@ -181,6 +220,20 @@ export default function LeadListPage() {
                         {LEAD_SOURCE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                     </select>
 
+                    <select
+                        aria-label="Lọc theo mức ưu tiên AI"
+                        value={aiPriorityFilter}
+                        onChange={(event) => setAiPriorityFilter(event.target.value as LeadAiPriority | "")}
+                        className="crm-filter-chip"
+                    >
+                        <option value="">Tất cả ưu tiên AI</option>
+                        <option value="VERY_HIGH">AI: Rất cao (80–100)</option>
+                        <option value="HIGH">AI: Cao (60–79)</option>
+                        <option value="MEDIUM">AI: Trung bình (40–59)</option>
+                        <option value="LOW">AI: Thấp (20–39)</option>
+                        <option value="VERY_LOW">AI: Rất thấp (0–19)</option>
+                    </select>
+
                     <button
                         type="button"
                         aria-label="Tải lại danh sách"
@@ -204,7 +257,12 @@ export default function LeadListPage() {
                     <div className="flex min-h-72 items-center justify-center"><CircularProgress size={32} /></div>
                 ) : (
                     <LeadTable
-                        leads={result.content}
+                        leads={visibleLeads}
+                        aiScores={aiScores}
+                        sortByAi={sortByAi}
+                        onToggleSortByAi={() =>
+                            setSortByAi((prev) => (prev === "desc" ? "asc" : prev === "asc" ? "none" : "desc"))
+                        }
                         onView={(lead) => navigate(`/leads/${lead.id}`)}
                         onEdit={(lead) => navigate(`/leads/${lead.id}/edit`)}
                         onDelete={setLeadToDelete}

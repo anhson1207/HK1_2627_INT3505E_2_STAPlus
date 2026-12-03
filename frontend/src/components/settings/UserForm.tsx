@@ -7,32 +7,11 @@ import {
     MenuItem,
     TextField,
 } from "@mui/material";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 
 import { userSchema, type UserFormData } from "../../utils/settingsSchema";
 
-export const DEPARTMENTS_BY_ROLE: Record<string, string[]> = {
-    ADMIN: [
-        "Điều hành",
-        "Quản trị hệ thống",
-        "Ban Giám đốc",
-    ],
-    SALES: [
-        "Kinh doanh",
-        "Phát triển thị trường",
-        "Bán hàng B2B",
-    ],
-    SUPPORT: [
-        "Chăm sóc khách hàng",
-        "Hỗ trợ kỹ thuật",
-        "Dịch vụ sau bán hàng",
-    ],
-    MANAGER: [
-        "Quản lý kinh doanh",
-        "Quản lý vận hành",
-        "Ban Quản lý",
-    ],
-};
+import { DEPARTMENTS_BY_ROLE } from "../../utils/departments";
 
 interface UserFormProps {
     initialData?: Partial<UserFormData>;
@@ -58,7 +37,7 @@ export default function UserForm({
     const {
         control,
         handleSubmit,
-        watch,
+        getValues,
         setValue,
         formState: { errors, isSubmitting },
     } = useForm<UserFormData>({
@@ -74,7 +53,7 @@ export default function UserForm({
         },
     });
 
-    const selectedRole = watch("role");
+    const selectedRole = useWatch({ control, name: "role" });
     const prevRoleRef = useRef(selectedRole);
 
     const availableDepartments = useMemo(() => {
@@ -85,12 +64,12 @@ export default function UserForm({
         if (prevRoleRef.current !== selectedRole) {
             prevRoleRef.current = selectedRole;
             const validDepartments = (selectedRole && DEPARTMENTS_BY_ROLE[selectedRole]) || [];
-            const currentDept = watch("department");
+            const currentDept = getValues("department");
             if (currentDept && !validDepartments.includes(currentDept)) {
                 setValue("department", "");
             }
         }
-    }, [selectedRole, setValue, watch]);
+    }, [selectedRole, setValue, getValues]);
 
     return (
         <form onSubmit={handleSubmit(onSubmit)} className="crm-form">

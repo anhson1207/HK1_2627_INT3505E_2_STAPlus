@@ -44,7 +44,7 @@ public class OrganizationServiceImpl implements OrganizationService {
     private final PasswordEncoder passwordEncoder;
     private final AuditLogService auditLogService;
 
-    @Value("${app.bootstrap.token:staplus-bootstrap-secret-2026}")
+    @Value("${app.bootstrap.token:}")
     private String configuredBootstrapToken;
 
     @Value("${app.admin.email:admin@crm.local}")
@@ -172,6 +172,14 @@ public class OrganizationServiceImpl implements OrganizationService {
                 .map(org -> Boolean.TRUE.equals(org.getSetupCompleted()))
                 .orElse(false)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Hệ thống đã được khởi tạo doanh nghiệp.");
+        }
+
+        // Existing installations require the deployment's recovery token before replacing setup data.
+        if (userRepository.count() > 0 && (configuredBootstrapToken == null || configuredBootstrapToken.isBlank()
+                || request.getBootstrapToken() == null
+                || !MessageDigest.isEqual(configuredBootstrapToken.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                        request.getBootstrapToken().getBytes(java.nio.charset.StandardCharsets.UTF_8)))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cần mã khởi tạo hợp lệ cho hệ thống đã có người dùng.");
         }
 
         // 1. Validate passwords match

@@ -17,6 +17,7 @@ public class Filter {
             String status,
             Long salesId,
             Long supportId,
+            Boolean unassigned,
             LocalDateTime createdAfter,
             LocalDateTime createdBefore,
             String sortedBy,
@@ -37,7 +38,9 @@ public class Filter {
                 predicateList.add(cb.equal(root.get("salesId"), salesId));
             }
 
-            if(supportId != null){
+            if (Boolean.TRUE.equals(unassigned)) {
+                predicateList.add(cb.isNull(root.get("supportId")));
+            } else if(supportId != null){
                 predicateList.add(cb.equal(root.get("supportId"), supportId));
             }
 

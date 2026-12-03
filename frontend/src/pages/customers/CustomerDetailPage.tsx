@@ -23,11 +23,17 @@ interface SummaryCardProps {
     label: string;
     value: string | number;
     icon: LucideIcon;
+    onClick?: () => void;
+    active?: boolean;
 }
 
-function SummaryCard({ label, value, icon: Icon }: SummaryCardProps) {
+function SummaryCard({ label, value, icon: Icon, onClick, active = false }: SummaryCardProps) {
     return (
-        <div className="crm-kpi">
+        <button
+            type="button"
+            onClick={onClick}
+            className={`crm-kpi text-left transition ${onClick ? "cursor-pointer hover:border-(--crm-primary)" : ""} ${active ? "border-(--crm-primary) ring-1 ring-(--crm-primary)/30" : ""}`}
+        >
             <div className="flex items-start justify-between gap-3">
                 <div>
                     <p className="crm-kpi__label">{label}</p>
@@ -35,7 +41,7 @@ function SummaryCard({ label, value, icon: Icon }: SummaryCardProps) {
                 </div>
                 <div className="crm-kpi__icon"><Icon size={19} /></div>
             </div>
-        </div>
+        </button>
     );
 }
 
@@ -186,10 +192,10 @@ export default function CustomerDetailPage() {
             </div>
 
             <div className="crm-kpi-grid mb-5">
-                <SummaryCard label="Tổng số Deal" value={deals.length} icon={BriefcaseBusiness} />
-                <SummaryCard label="Tổng giá trị Deal" value={currencyFormatter.format(totalDealValue)} icon={BadgeDollarSign} />
-                <SummaryCard label="Hoạt động" value={activities.length} icon={Activity} />
-                <SummaryCard label="Ticket đang mở" value={openTickets} icon={TicketCheck} />
+                <SummaryCard label="Tổng số Deal" value={deals.length} icon={BriefcaseBusiness} active={activeTab === 1} onClick={() => setActiveTab(1)} />
+                <SummaryCard label="Tổng giá trị Deal" value={currencyFormatter.format(totalDealValue)} icon={BadgeDollarSign} active={activeTab === 1} onClick={() => setActiveTab(1)} />
+                <SummaryCard label="Hoạt động" value={activities.length} icon={Activity} active={activeTab === 2} onClick={() => setActiveTab(2)} />
+                <SummaryCard label="Ticket đang mở" value={openTickets} icon={TicketCheck} active={activeTab === 3} onClick={() => setActiveTab(3)} />
             </div>
 
             <div className="mb-5 overflow-hidden rounded-lg border border-(--crm-border) bg-(--crm-surface)">

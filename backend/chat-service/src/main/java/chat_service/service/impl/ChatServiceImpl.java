@@ -69,7 +69,6 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<ChatUserResponse> searchColleagues(ChatPrincipal currentUser, String search) {
         String query = (search != null) ? search.trim() : "";
         List<ChatUserResponse> colleagues = authServiceClient.getColleagues(query);

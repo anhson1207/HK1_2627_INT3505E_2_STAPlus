@@ -2,24 +2,29 @@ import { Alert, CircularProgress, Snackbar } from "@mui/material";
 import {
     AlertTriangle,
     CheckCircle2,
-    CircleDot,
     Clock3,
-    LoaderCircle,
+    Flame,
+    Inbox,
     Plus,
     RefreshCw,
     Search,
+    Shuffle,
     TicketIcon,
+    Wrench,
 } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+import TicketAssignmentModal from "../../components/tickets/TicketAssignmentModal";
 import TicketPriorityBadge from "../../components/tickets/TicketPriorityBadge";
 import TicketStatusBadge from "../../components/tickets/TicketStatusBadge";
 import {
     getTicketErrorMessage,
     ticketService,
+    type SupportAgentOption,
     type TicketListResponse,
 } from "../../services/ticketService";
+import { useAuthStore } from "../../stores/authStore";
 import type { Ticket, TicketPriority, TicketStatus } from "../../types/ticket";
 import { getTicketSla } from "../../utils/ticketSla";
 import {
@@ -53,6 +58,8 @@ const SLA_COLOR: Record<string, string> = {
 export default function TicketListPage() {
     const navigate = useNavigate();
     const location = useLocation();
+    const user = useAuthStore((state) => state.user);
+    const canAssign = user?.role === "ADMIN" || user?.role === "MANAGER";
 
     const routeMessage =
         typeof location.state === "object" &&
@@ -65,15 +72,28 @@ export default function TicketListPage() {
     const [message, setMessage] = useState(routeMessage);
     const [result, setResult] = useState(EMPTY_RESULT);
     const [allTickets, setAllTickets] = useState<Ticket[]>([]);
+    const [supportAgents, setSupportAgents] = useState<SupportAgentOption[]>([]);
     const [page, setPage] = useState(0);
     const [pageSize, setPageSize] = useState(10);
     const [search, setSearch] = useState("");
     const deferredSearch = useDeferredValue(search);
     const [status, setStatus] = useState<TicketStatus | "">("");
     const [priority, setPriority] = useState<TicketPriority | "">("");
+    const [assigneeFilter, setAssigneeFilter] = useState<number | "UNASSIGNED" | "">("");
+    const [assignmentModalOpen, setAssignmentModalOpen] = useState(false);
+    const [assigningTicketId, setAssigningTicketId] = useState<number | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [refreshKey, setRefreshKey] = useState(0);
+
+    useEffect(() => {
+        if (!canAssign) return;
+        let active = true;
+        ticketService.getSupportAgents()
+            .then((agents) => { if (active) setSupportAgents(agents); })
+            .catch(() => { /* ignore */ });
+        return () => { active = false; };
+    }, [canAssign]);
 
     useEffect(() => {
         let active = true;
@@ -83,20 +103,27 @@ export default function TicketListPage() {
             setError("");
 
             try {
-                const [pageData, summaryData] = await Promise.all([
+                const [pageData, summaryData, unassignedData] = await Promise.all([
                     ticketService.getTickets(
                         page,
                         pageSize,
                         deferredSearch,
                         status,
                         priority,
+                        canAssign ? assigneeFilter : "",
                     ),
-                    ticketService.getTickets(0, 1000),
+                    ticketService.getTickets(0, 100),
+                    canAssign
+                        ? ticketService.getTickets(0, 100, "", "", "", "UNASSIGNED")
+                        : Promise.resolve(EMPTY_RESULT),
                 ]);
 
                 if (active) {
                     setResult(pageData);
-                    setAllTickets(summaryData.content);
+                    const mergedById = new Map<number, Ticket>();
+                    for (const t of summaryData.content) mergedById.set(t.id, t);
+                    for (const t of unassignedData.content) mergedById.set(t.id, t);
+                    setAllTickets(Array.from(mergedById.values()));
                 }
             } catch (loadError) {
                 if (active) {
@@ -114,7 +141,39 @@ export default function TicketListPage() {
         return () => {
             active = false;
         };
-    }, [deferredSearch, page, pageSize, priority, refreshKey, status]);
+    }, [assigneeFilter, canAssign, deferredSearch, page, pageSize, priority, refreshKey, status]);
+
+    const unassignedOpenCount = useMemo(
+        () =>
+            allTickets.filter(
+                (t) => !t.supportId && t.status !== "CLOSED" && t.status !== "RESOLVED",
+            ).length,
+        [allTickets],
+    );
+
+    const handleInlineAssign = async (ticketId: number, selectedValue: string) => {
+        setAssigningTicketId(ticketId);
+        setError("");
+        try {
+            const supportId = selectedValue ? Number(selectedValue) : null;
+            const agent = supportId ? supportAgents.find((a) => a.id === supportId) : undefined;
+            const updated = await ticketService.assignTicket(ticketId, supportId, agent?.name ?? "");
+            setResult((prev) => ({
+                ...prev,
+                content: prev.content.map((t) => (t.id === ticketId ? updated : t)),
+            }));
+            setAllTickets((prev) => prev.map((t) => (t.id === ticketId ? updated : t)));
+            setMessage(
+                supportId
+                    ? `Đã phân công Ticket #${ticketId} cho ${agent?.name ?? `Support #${supportId}`}`
+                    : `Đã gỡ phân công Ticket #${ticketId}`,
+            );
+        } catch (err) {
+            setError(getTicketErrorMessage(err));
+        } finally {
+            setAssigningTicketId(null);
+        }
+    };
 
     const pageNumbers = useMemo(() => {
         const start = Math.max(
@@ -154,16 +213,16 @@ export default function TicketListPage() {
             value: allTickets.filter(
                 (ticket) => ticket.status === "OPEN",
             ).length,
-            icon: CircleDot,
-            color: "bg-(--crm-info-soft) text-(--crm-primary)",
+            icon: Inbox,
+            tone: "blue",
         },
         {
             label: "Đang xử lý",
             value: allTickets.filter(
                 (ticket) => ticket.status === "IN_PROGRESS",
             ).length,
-            icon: LoaderCircle,
-            color: "bg-(--crm-surface-selected) text-(--crm-purple)",
+            icon: Wrench,
+            tone: "purple",
         },
         {
             label: "Đã giải quyết",
@@ -171,29 +230,29 @@ export default function TicketListPage() {
                 (ticket) => ticket.status === "RESOLVED",
             ).length,
             icon: CheckCircle2,
-            color: "bg-(--crm-success-soft) text-(--crm-green-dark)",
+            tone: "green",
         },
         {
             label: "Khẩn cấp",
             value: allTickets.filter(
                 (ticket) => ticket.priority === "URGENT",
             ).length,
-            icon: AlertTriangle,
-            color: "bg-(--crm-danger-soft) text-(--crm-danger)",
+            icon: Flame,
+            tone: "rose",
         },
         {
             label: "SLA quá hạn",
             value: overdueCount,
             icon: AlertTriangle,
-            color: "bg-(--crm-danger-soft) text-(--crm-danger)",
+            tone: "rose",
         },
         {
             label: "SLA sắp đến hạn",
             value: atRiskCount,
             icon: Clock3,
-            color: "bg-(--crm-info-soft) text-(--crm-primary)",
+            tone: "amber",
         },
-    ];
+    ] as const;
 
     const from =
         result.totalElements === 0 ? 0 : page * pageSize + 1;
@@ -209,31 +268,53 @@ export default function TicketListPage() {
                 <div>
                     <h1 className="crm-page-title">Tickets</h1>
                     <p className="crm-page-description">
-                        Quản lý yêu cầu hỗ trợ khách hàng
+                        {canAssign
+                            ? "Quản lý và phân bổ yêu cầu hỗ trợ khách hàng cho đội ngũ CSKH"
+                            : "Quản lý các yêu cầu hỗ trợ khách hàng được phân công cho bạn"}
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={() => navigate("/tickets/new")}
-                    className="crm-btn crm-btn--primary"
-                >
-                    <Plus size={16} />
-                    Tạo Ticket
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                    {canAssign && (
+                        <button
+                            type="button"
+                            disabled={supportAgents.length === 0}
+                            onClick={() => setAssignmentModalOpen(true)}
+                            className="crm-btn crm-btn--secondary"
+                            title="Mở bảng phân bổ tự động hoặc tự chọn nhân viên Support nhận Ticket"
+                        >
+                            <Shuffle size={15} />
+                            Phân bổ Ticket
+                            {unassignedOpenCount > 0 && (
+                                <span className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[11px] font-bold text-white">
+                                    {unassignedOpenCount}
+                                </span>
+                            )}
+                        </button>
+                    )}
+
+                    <button
+                        type="button"
+                        onClick={() => navigate("/tickets/new")}
+                        className="crm-btn crm-btn--primary"
+                    >
+                        <Plus size={16} />
+                        Tạo Ticket
+                    </button>
+                </div>
             </div>
 
             <div className="crm-kpi-grid mb-5">
-                {summaries.map(({ label, value, icon: Icon, color }) => (
-                    <div key={label} className="crm-kpi">
+                {summaries.map(({ label, value, icon: Icon, tone }) => (
+                    <div key={label} className={`crm-kpi crm-kpi--accent crm-tone--${tone}`}>
                         <div className="flex items-start justify-between">
                             <div>
                                 <p className="crm-kpi__label">{label}</p>
                                 <p className="crm-kpi__value">{value}</p>
                             </div>
 
-                            <div className={`crm-kpi__icon ${color}`}>
-                                <Icon size={19} />
+                            <div className="crm-kpi__icon">
+                                <Icon size={18} />
                             </div>
                         </div>
                     </div>
@@ -305,6 +386,31 @@ export default function TicketListPage() {
                         ))}
                     </select>
 
+                    {canAssign && (
+                        <select
+                            aria-label="Lọc theo nhân viên hỗ trợ"
+                            value={assigneeFilter}
+                            onChange={(event) => {
+                                const val = event.target.value;
+                                setAssigneeFilter(
+                                    val === "" ? "" : val === "UNASSIGNED" ? "UNASSIGNED" : Number(val),
+                                );
+                                setPage(0);
+                            }}
+                            className="crm-filter-chip"
+                        >
+                            <option value="">Tất cả phân công</option>
+                            <option value="UNASSIGNED">
+                                Chưa phân công{unassignedOpenCount > 0 ? ` (${unassignedOpenCount})` : ""}
+                            </option>
+                            {supportAgents.map((agent) => (
+                                <option key={agent.id} value={agent.id}>
+                                    {agent.name}
+                                </option>
+                            ))}
+                        </select>
+                    )}
+
                     <button
                         type="button"
                         onClick={() =>
@@ -347,14 +453,14 @@ export default function TicketListPage() {
                         <table className="crm-table">
                             <thead>
                                 <tr className="border-b border-(--crm-border) bg-(--crm-surface-subtle)">
-                                    <th style={{ width: "7%" }} className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">ID</th>
-                                    <th style={{ width: "25%" }} className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Tiêu đề</th>
-                                    <th style={{ width: "16%" }} className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Khách hàng</th>
-                                    <th style={{ width: "11%" }} className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Ưu tiên</th>
-                                    <th style={{ width: "11%" }} className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Trạng thái</th>
-                                    <th style={{ width: "12%" }} className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">SLA</th>
-                                    <th style={{ width: "9%" }} className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Phân công</th>
-                                    <th style={{ width: "9%" }} className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Ngày tạo</th>
+                                    <th style={{ width: "5%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">ID</th>
+                                    <th style={{ width: "21%" }} className="px-4 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Tiêu đề</th>
+                                    <th style={{ width: "14%" }} className="px-4 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Khách hàng</th>
+                                    <th style={{ width: "10%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Ưu tiên</th>
+                                    <th style={{ width: "10%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Trạng thái</th>
+                                    <th style={{ width: "13%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">SLA</th>
+                                    <th style={{ width: "17%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Phân công</th>
+                                    <th style={{ width: "10%" }} className="px-3 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)">Ngày tạo</th>
                                 </tr>
                             </thead>
 
@@ -447,10 +553,29 @@ export default function TicketListPage() {
                                                 </div>
                                             </td>
 
-                                            <td className="px-5 py-4 text-center text-sm text-(--crm-text-secondary)">
-                                                <span className="block truncate text-center" title={ticket.assignedTo || undefined}>
-                                                    {ticket.assignedTo || "—"}
-                                                </span>
+                                            <td className="px-3 py-4 text-center text-sm text-(--crm-text-secondary)">
+                                                {canAssign ? (
+                                                    <select
+                                                        aria-label={`Phân công Ticket #${ticket.id}`}
+                                                        value={ticket.supportId ?? ""}
+                                                        disabled={assigningTicketId === ticket.id}
+                                                        onChange={(event) =>
+                                                            void handleInlineAssign(ticket.id, event.target.value)
+                                                        }
+                                                        className="w-full rounded-md border border-(--crm-border) bg-(--crm-surface) px-2.5 py-1.5 text-sm text-(--crm-text) focus:border-(--crm-primary) focus:outline-none"
+                                                    >
+                                                        <option value="">Chưa phân công</option>
+                                                        {supportAgents.map((agent) => (
+                                                            <option key={agent.id} value={agent.id}>
+                                                                {agent.name}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                ) : (
+                                                    <span className="block truncate text-center" title={ticket.assignedTo || undefined}>
+                                                        {ticket.assignedTo || "—"}
+                                                    </span>
+                                                )}
                                             </td>
 
                                             <td className="whitespace-nowrap px-5 py-4 text-center text-sm text-(--crm-text-secondary)">
@@ -535,6 +660,19 @@ export default function TicketListPage() {
                     </div>
                 )}
             </div>
+
+            {canAssign && assignmentModalOpen && (
+                <TicketAssignmentModal
+                    open
+                    onClose={() => setAssignmentModalOpen(false)}
+                    onSuccess={(msg) => {
+                        setMessage(msg);
+                        setRefreshKey((v) => v + 1);
+                    }}
+                    supportAgents={supportAgents}
+                    allTickets={allTickets}
+                />
+            )}
 
             <Snackbar
                 open={Boolean(message)}

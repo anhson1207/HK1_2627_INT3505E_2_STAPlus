@@ -1,25 +1,31 @@
 import { Alert, CircularProgress, MenuItem, Snackbar, TextField } from "@mui/material";
 import { ArrowLeft, CalendarDays, Clock3, FileText, HeartHandshake, MessageSquare, Pencil, Star, Trash2, UserRound, Users } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import TicketPriorityBadge from "../../components/tickets/TicketPriorityBadge";
 import TicketStatusBadge from "../../components/tickets/TicketStatusBadge";
-import { getTicketErrorMessage, ticketService } from "../../services/ticketService";
+import { getTicketErrorMessage, ticketService, type SupportAgentOption } from "../../services/ticketService";
+import { useAuthStore } from "../../stores/authStore";
 import type { Ticket, TicketStatus } from "../../types/ticket";
-import { SUPPORT_AGENT_OPTIONS, TICKET_STATUS_OPTIONS } from "../../utils/ticketOptions";
+import { TICKET_STATUS_OPTIONS } from "../../utils/ticketOptions";
 
 const dateTimeFormatter = new Intl.DateTimeFormat("vi-VN", { dateStyle: "long", timeStyle: "short" });
 
 export default function TicketDetailPage() {
     const navigate = useNavigate();
+    const location = useLocation();
     const { id } = useParams();
     const ticketId = Number(id);
+    const user = useAuthStore((state) => state.user);
+    const canAssign = user?.role === "ADMIN" || user?.role === "MANAGER";
+
     const [ticket, setTicket] = useState<Ticket | null>(null);
+    const [supportAgents, setSupportAgents] = useState<SupportAgentOption[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [message, setMessage] = useState("");
+    const [message, setMessage] = useState(() => (location.state as { message?: string } | null)?.message ?? "");
     const [updating, setUpdating] = useState<"status" | "assign" | null>(null);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
@@ -40,6 +46,15 @@ export default function TicketDetailPage() {
         return () => { active = false; };
     }, [ticketId]);
 
+    useEffect(() => {
+        if (!canAssign) return;
+        let active = true;
+        ticketService.getSupportAgents()
+            .then((agents) => { if (active) setSupportAgents(agents); })
+            .catch(() => { /* ignore */ });
+        return () => { active = false; };
+    }, [canAssign]);
+
     const handleStatusChange = async (status: TicketStatus) => {
         setUpdating("status"); setError("");
         try { const updated = await ticketService.updateTicketStatus(ticketId, status); setTicket(updated); setMessage("Cập nhật trạng thái thành công"); }
@@ -47,9 +62,21 @@ export default function TicketDetailPage() {
         finally { setUpdating(null); }
     };
 
-    const handleAssign = async (assignedTo: string) => {
+    const handleAssign = async (selectedSupportId: string) => {
         setUpdating("assign"); setError("");
-        try { const updated = await ticketService.assignTicket(ticketId, assignedTo); setTicket(updated); setMessage("Phân công Ticket thành công"); }
+        try {
+            if (!selectedSupportId) {
+                const updated = await ticketService.assignTicket(ticketId, null, "");
+                setTicket(updated);
+                setMessage("Đã gỡ phân công Ticket");
+            } else {
+                const sid = Number(selectedSupportId);
+                const agent = supportAgents.find((a) => a.id === sid);
+                const updated = await ticketService.assignTicket(ticketId, sid, agent?.name ?? "");
+                setTicket(updated);
+                setMessage(`Đã phân công Ticket cho ${agent?.name ?? `Support #${sid}`}`);
+            }
+        }
         catch (assignError) { setError(getTicketErrorMessage(assignError)); }
         finally { setUpdating(null); }
     };
@@ -68,7 +95,24 @@ export default function TicketDetailPage() {
         <div className="max-w-5xl">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
                 <button type="button" onClick={() => navigate("/tickets")} className="flex items-center gap-2 text-sm text-(--crm-text-secondary) hover:text-(--crm-heading)"><ArrowLeft size={17} /> Quay lại</button>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                    {ticket.customerId > 0 && (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                navigate(
+                                    `/reminders/new?entityType=CUSTOMER&entityId=${ticket.customerId}&days=7&returnTo=${encodeURIComponent(
+                                        `/tickets/${ticketId}`,
+                                    )}&title=${encodeURIComponent(
+                                        `Chăm sóc sau bán 7 ngày — ${ticket.customerName || `Khách hàng #${ticket.customerId}`}`,
+                                    )}`,
+                                )
+                            }
+                            className="crm-btn crm-btn--secondary"
+                        >
+                            <CalendarDays size={16} /> Đặt lịch chăm sóc sau 7 ngày
+                        </button>
+                    )}
                     <button type="button" onClick={() => navigate("/chat")} className="crm-btn crm-btn--secondary">
                         <MessageSquare size={16} /> Chat nội bộ
                     </button>
@@ -78,7 +122,40 @@ export default function TicketDetailPage() {
             </div>
             {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError("")}>{error}</Alert>}
             <section className="mb-5 crm-card crm-card__body"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-sm font-medium text-(--crm-text-secondary)">Ticket #{ticket.id}</p><h1 className="crm-page-title">{ticket.subject}</h1></div><div className="flex gap-2"><TicketPriorityBadge priority={ticket.priority} /><TicketStatusBadge status={ticket.status} /></div></div></section>
-            <section className="mb-5 crm-card crm-card__body"><h2 className="font-semibold text-(--crm-heading)">Thao tác nhanh</h2><div className="mt-4 grid grid-cols-1 gap-4 border-t border-(--crm-border-subtle) pt-4 md:grid-cols-2"><TextField select label="Đổi trạng thái" value={ticket.status} disabled={updating !== null} onChange={(event) => void handleStatusChange(event.target.value as TicketStatus)} helperText={updating === "status" ? "Đang cập nhật..." : "Chọn trạng thái mới"}>{TICKET_STATUS_OPTIONS.map((option) => <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>)}</TextField><TextField select label="Phân công" value={ticket.assignedTo ?? ""} disabled={updating !== null} onChange={(event) => void handleAssign(event.target.value)} helperText={updating === "assign" ? "Đang phân công..." : "Chọn nhân viên hỗ trợ"}><MenuItem value="">Chưa phân công</MenuItem>{SUPPORT_AGENT_OPTIONS.map((agent) => <MenuItem key={agent} value={agent}>{agent}</MenuItem>)}</TextField></div></section>
+            <section className="mb-5 crm-card crm-card__body">
+                <h2 className="font-semibold text-(--crm-heading)">Thao tác nhanh</h2>
+                <div className={`mt-4 grid grid-cols-1 gap-4 border-t border-(--crm-border-subtle) pt-4 ${canAssign ? "md:grid-cols-2" : ""}`}>
+                    <TextField
+                        select
+                        label="Đổi trạng thái"
+                        value={ticket.status}
+                        disabled={updating !== null}
+                        onChange={(event) => void handleStatusChange(event.target.value as TicketStatus)}
+                        helperText={updating === "status" ? "Đang cập nhật..." : "Chọn trạng thái mới"}
+                    >
+                        {TICKET_STATUS_OPTIONS.map((option) => (
+                            <MenuItem key={option.value} value={option.value}>{option.label}</MenuItem>
+                        ))}
+                    </TextField>
+                    {canAssign && (
+                        <TextField
+                            select
+                            label="Phân công nhân viên hỗ trợ"
+                            value={ticket.supportId ?? ""}
+                            disabled={updating !== null}
+                            onChange={(event) => void handleAssign(String(event.target.value))}
+                            helperText={updating === "assign" ? "Đang phân công..." : "Chọn nhân viên Support phụ trách"}
+                        >
+                            <MenuItem value="">Chưa phân công</MenuItem>
+                            {supportAgents.map((agent) => (
+                                <MenuItem key={agent.id} value={agent.id}>
+                                    {agent.name} ({agent.email})
+                                </MenuItem>
+                            ))}
+                        </TextField>
+                    )}
+                </div>
+            </section>
 
             {(ticket.status === "CLOSED" || ticket.status === "RESOLVED") && (
                 <section className="mb-5 crm-card crm-card__body border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20">

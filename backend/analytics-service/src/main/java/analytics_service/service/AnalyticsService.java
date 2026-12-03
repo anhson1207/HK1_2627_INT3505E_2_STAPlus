@@ -45,7 +45,10 @@ public class AnalyticsService {
                             DailyMetricSnapshotRepository snapshotRepository) {
         this.activityRepository = activityRepository;
         this.snapshotRepository = snapshotRepository;
-        this.restClient = RestClient.create();
+        var requestFactory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(java.time.Duration.ofSeconds(2));
+        requestFactory.setReadTimeout(java.time.Duration.ofSeconds(5));
+        this.restClient = RestClient.builder().requestFactory(requestFactory).build();
     }
 
     public synchronized void recordDealCreated(String dealName, Long dealId) {
@@ -89,12 +92,16 @@ public class AnalyticsService {
             if (authHeader != null && !authHeader.isBlank()) {
                 spec = spec.header("Authorization", authHeader);
             }
-            spec = spec.header("X-User-Role", "ADMIN");
             Map<String, Object> body = spec.retrieve().body(new ParameterizedTypeReference<>() {});
-            return body != null ? body : Collections.emptyMap();
+            if (body == null || !(body.get("content") instanceof List<?>)) {
+                throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY,
+                        "Dữ liệu báo cáo từ dịch vụ nghiệp vụ không hợp lệ.");
+            }
+            return body;
         } catch (Exception e) {
-            log.debug("Downstream analytics fetch unavailable for {}: {}", url, e.getMessage());
-            return Collections.emptyMap();
+            log.warn("Downstream analytics fetch unavailable for {}", url);
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY,
+                    "Không thể tải đủ dữ liệu báo cáo. Vui lòng thử lại sau.", e);
         }
     }
 
@@ -120,7 +127,11 @@ public class AnalyticsService {
             all.addAll(content);
             int totalPages = pageMap.get("totalPages") instanceof Number n ? n.intValue() : 1;
             page++;
-            if (page >= totalPages) break;
+            if (page >= totalPages) return all;
+        }
+        if (page >= maxPages) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY,
+                    "Dữ liệu báo cáo vượt giới hạn xử lý; không thể hiển thị báo cáo đầy đủ.");
         }
         return all;
     }

@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, Hash, Mail, MapPin, Phone, UserRound } from "lucide-react";
+import { Building2, Mail, MapPin, Phone, UserRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import type { Customer } from "../../types/customer";
@@ -34,13 +34,8 @@ function InformationCard({ title, rows }: { title: string; rows: InformationRow[
 }
 
 export default function CustomerOverview({ customer }: CustomerOverviewProps) {
-    const createdAt = new Intl.DateTimeFormat("vi-VN", {
-        dateStyle: "long",
-        timeStyle: "short",
-    }).format(new Date(customer.createdAt));
-
     return (
-        <div className="crm-form-grid xl:grid-cols-3">
+        <div className="crm-form-grid">
             <InformationCard
                 title="Thông tin liên hệ"
                 rows={[
@@ -64,14 +59,6 @@ export default function CustomerOverview({ customer }: CustomerOverviewProps) {
                     </div>
                 </div>
             </section>
-
-            <InformationCard
-                title="Thông tin hệ thống"
-                rows={[
-                    { label: "Customer ID", value: `#${customer.id}`, icon: Hash },
-                    { label: "Ngày tạo", value: createdAt, icon: CalendarDays },
-                ]}
-            />
         </div>
     );
 }

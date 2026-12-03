@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, Mail, Phone, UserRound } from "lucide-react";
+import { Building2, CalendarDays, FileText, Mail, Phone, UserRound } from "lucide-react";
 
 import type { Lead } from "../../types/lead";
 import LeadSourceBadge from "./LeadSourceBadge";
@@ -48,6 +48,15 @@ export default function LeadDetail({ lead }: LeadDetailProps) {
                 <div className="crm-field--full">
                     <p className="crm-property__label">Nguồn Lead</p>
                     <div className="mt-1.5"><LeadSourceBadge source={lead.source} /></div>
+                </div>
+                <div className="crm-field--full flex gap-3 min-w-0">
+                    <FileText size={18} className="mt-0.5 shrink-0 text-(--crm-text-muted)" />
+                    <div className="min-w-0 flex-1">
+                        <p className="crm-property__label">Ghi chú / Nhu cầu & Ngân sách</p>
+                        <p className="mt-1 whitespace-pre-wrap text-sm text-(--crm-heading)">
+                            {lead.notes?.trim() || "Chưa có ghi chú chăm sóc."}
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>

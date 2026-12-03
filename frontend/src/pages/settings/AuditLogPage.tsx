@@ -12,7 +12,7 @@ import {
     Search,
 } from "lucide-react";
 import { Alert, CircularProgress } from "@mui/material";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import AuditLogDetailModal from "../../components/settings/AuditLogDetailModal";
 import { auditLogService } from "../../services/auditLogService";
 import type { AuditAction, AuditLog, AuditLogStats } from "../../types/auditLog";
@@ -101,12 +101,15 @@ function formatTimestamp(isoString?: string) {
 export default function AuditLogPage() {
     const [logs, setLogs] = useState<AuditLog[]>([]);
     const [stats, setStats] = useState<AuditLogStats | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [settledKey, setSettledKey] = useState<string | null>(null);
+    const [refreshVersion, setRefreshVersion] = useState(0);
+    const requestState = useRef({ revision: 0 });
     const [error, setError] = useState<string | null>(null);
     const [exporting, setExporting] = useState(false);
 
     // Filters
     const [search, setSearch] = useState("");
+    const [submittedSearch, setSubmittedSearch] = useState("");
     const [moduleFilter, setModuleFilter] = useState("ALL");
     const [actionFilter, setActionFilter] = useState("ALL");
     const [statusFilter, setStatusFilter] = useState("ALL");
@@ -120,41 +123,45 @@ export default function AuditLogPage() {
     // Modal
     const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
 
-    const loadData = async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const [pageData, statsData] = await Promise.all([
+    const queryKey = JSON.stringify([page, pageSize, moduleFilter, actionFilter, statusFilter, submittedSearch, refreshVersion]);
+    const loading = settledKey !== queryKey;
+
+    const loadData = useCallback(() => {
+        const revision = ++requestState.current.revision;
+        return Promise.all([
                 auditLogService.getLogs({
                     page,
                     size: pageSize,
                     module: moduleFilter !== "ALL" ? moduleFilter : undefined,
                     action: actionFilter !== "ALL" ? actionFilter : undefined,
                     status: statusFilter !== "ALL" ? statusFilter : undefined,
-                    q: search.trim() || undefined,
+                    q: submittedSearch.trim() || undefined,
                 }),
                 auditLogService.getStats(),
-            ]);
-
+            ]).then(([pageData, statsData]) => {
+            if (revision !== requestState.current.revision) return;
+            setError(null);
             setLogs(pageData.content);
             setTotalElements(pageData.totalElements);
             setTotalPages(pageData.totalPages);
             setStats(statsData);
-        } catch (err: unknown) {
+        }).catch((err: unknown) => {
+            if (revision !== requestState.current.revision) return;
             setError(err instanceof Error ? err.message : "Không thể tải nhật ký hoạt động");
-        } finally {
-            setLoading(false);
-        }
-    };
+        }).finally(() => { if (revision === requestState.current.revision) setSettledKey(queryKey); });
+    }, [page, pageSize, moduleFilter, actionFilter, statusFilter, submittedSearch, queryKey]);
 
     useEffect(() => {
+        const state = requestState.current;
         void loadData();
-    }, [page, pageSize, moduleFilter, actionFilter, statusFilter]);
+        return () => { state.revision++; };
+    }, [loadData]);
 
     const handleSearchSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         setPage(0);
-        void loadData();
+        setSubmittedSearch(search);
+        setRefreshVersion((value) => value + 1);
     };
 
     const handleExport = async () => {
@@ -164,7 +171,7 @@ export default function AuditLogPage() {
                 module: moduleFilter !== "ALL" ? moduleFilter : undefined,
                 action: actionFilter !== "ALL" ? actionFilter : undefined,
                 status: statusFilter !== "ALL" ? statusFilter : undefined,
-                q: search.trim() || undefined,
+                q: submittedSearch.trim() || undefined,
             });
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : "Xuất file thất bại");
@@ -212,7 +219,7 @@ export default function AuditLogPage() {
                     </button>
                     <button
                         type="button"
-                        onClick={() => void loadData()}
+                        onClick={() => setRefreshVersion((value) => value + 1)}
                         disabled={loading}
                         className="inline-flex items-center gap-1.5 rounded-xl border border-(--crm-border) bg-(--crm-surface) px-3.5 py-2 text-xs font-semibold text-(--crm-heading) shadow-2xs hover:bg-(--crm-surface-hover) transition-all"
                     >

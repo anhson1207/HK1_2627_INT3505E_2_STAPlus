@@ -4,27 +4,17 @@ import { Download, Loader2, X } from "lucide-react";
 import { chatService } from "../../services/chatService";
 import { useChatStore } from "../../stores/chatStore";
 
-export const ChatMediaLightbox: React.FC = () => {
+const ChatMediaLightboxContent: React.FC = () => {
     const previewMedia = useChatStore((state) => state.previewMedia);
     const setPreviewMedia = useChatStore((state) => state.setPreviewMedia);
 
-    const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
-    const [loading, setLoading] = useState(false);
+    const [resolvedUrl, setResolvedUrl] = useState<string | null>(previewMedia?.url ?? null);
+    const [loading, setLoading] = useState(Boolean(!previewMedia?.url && previewMedia?.attachmentUrl));
 
     useEffect(() => {
-        if (!previewMedia) {
-            setResolvedUrl(null);
-            return;
-        }
-        if (previewMedia.url) {
-            setResolvedUrl(previewMedia.url);
-            return;
-        }
-        if (!previewMedia.attachmentUrl) return;
-
+        if (!previewMedia?.attachmentUrl || previewMedia.url) return;
         let active = true;
         let created: string | null = null;
-        setLoading(true);
 
         chatService
             .getAttachmentBlobUrl(previewMedia.attachmentUrl)
@@ -134,4 +124,9 @@ export const ChatMediaLightbox: React.FC = () => {
             </div>
         </div>
     );
+};
+
+export const ChatMediaLightbox: React.FC = () => {
+    const preview = useChatStore((state) => state.previewMedia);
+    return preview ? <ChatMediaLightboxContent key={preview.url || preview.attachmentUrl} /> : null;
 };

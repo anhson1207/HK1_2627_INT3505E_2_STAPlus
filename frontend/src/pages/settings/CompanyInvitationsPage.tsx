@@ -41,18 +41,10 @@ export default function CompanyInvitationsPage() {
     // Revoke state
     const [revokingId, setRevokingId] = useState<number | null>(null);
 
-    const loadData = async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const list = await invitationService.listInvitations();
-            setInvitations(list);
-        } catch (err: unknown) {
-            setError(err instanceof Error ? err.message : "Không thể tải danh sách mã mời.");
-        } finally {
-            setLoading(false);
-        }
-    };
+    const loadData = () => invitationService.listInvitations()
+        .then((list) => { setInvitations(list); setError(null); })
+        .catch((err: unknown) => setError(err instanceof Error ? err.message : "Không thể tải danh sách mã mời."))
+        .finally(() => setLoading(false));
 
     useEffect(() => {
         void loadData();

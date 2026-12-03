@@ -9,6 +9,7 @@ export interface Ticket {
     customerName: string;
     priority: TicketPriority;
     status: TicketStatus;
+    supportId?: number | null;
     assignedTo?: string;
     slaDeadline?: string | null;
     createdAt: string;

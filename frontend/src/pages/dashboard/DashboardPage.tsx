@@ -60,5 +60,5 @@ export default function DashboardPage() {
   }
 
   // 3. Role ADMIN / MANAGER: Executive company-wide analytics dashboard
-  return <AdminDashboard user={user} />;
+  return <AdminDashboard />;
 }
