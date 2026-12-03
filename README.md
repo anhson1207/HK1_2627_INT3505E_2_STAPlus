@@ -52,7 +52,6 @@ npm run test:ui
 `test:integration` cần toàn bộ dịch vụ đang chạy và database dùng riêng cho kiểm thử.
 Auth backend tests dùng H2 trong bộ nhớ; chạy bằng `bash ./mvnw test` trong
 `backend/auth-service`. Analytics tests dùng H2 và HTTP stub, không cần RabbitMQ.
-Chi tiết endpoint hiện hành nằm trong [frontend/AUTH_CONTRACT.md](frontend/AUTH_CONTRACT.md).
 
 ## 🏗️ 2. Sơ Đồ Kiến Trúc Hệ Thống (System Architecture)
 
@@ -348,8 +347,7 @@ Tự động sinh khóa bí mật mạnh (`JWT_SECRET`, `INTERNAL_SERVICE_KEY`, 
 | Thành phần | URL truy cập | Ghi chú |
 |---|---|---|
 | **Frontend Web (Nginx Same-Origin)** | `http://localhost` (hoặc `http://localhost:${FRONTEND_PORT}`) | Tự proxy `/api/`, `/deals`, `/tickets` và WebSocket `/ws/chat` |
-| **API Gateway** | `http://localhost:8080` | Dùng cho Postman ([`STAPlus_AI_Postman_Collection.json`](STAPlus_AI_Postman_Collection.json)) |
-| **Đặc tả OpenAPI (AI Service)** | [`docs/ai/openapi-ai.yaml`](docs/ai/openapi-ai.yaml) | Xem Swagger trực tiếp qua container `ai-service` |
+| **API Gateway** | `http://localhost:8080` | Cổng API tập trung cho tất cả microservices & AI Service (`/api/v1/ai/...`) |
 
 **Các lệnh vận hành cơ bản:**
 ```bash
@@ -359,67 +357,6 @@ docker compose restart ai-service     # Khởi động lại 1 service
 docker compose down                   # Dừng hệ thống (GIỮ NGUYÊN dữ liệu volumes)
 ```
 > ⚠️ **Lưu ý:** Không chạy `docker compose down -v` nếu muốn giữ nguyên dữ liệu PostgreSQL, RabbitMQ và tệp đính kèm Chat.
-
-### Backup & Restore dữ liệu (Logical Dump — tương thích đa nền tảng)
-```bash
-# Sao lưu toàn bộ crm_db, sales_db, chat_db + file đính kèm Chat
-./scripts/backup-db.sh
-
-# Khôi phục sang máy mới hoặc sau sự cố
-./scripts/restore-db.sh backups/staplus_YYYYMMDD_HHMMSS
-```
-
-### Phương án B — Phân phối qua Bản Release `v1.0.1` & GHCR (Không cần Source Code)
-1. Build multi-platform (`linux/amd64,linux/arm64`) bằng Docker Buildx:
-   ```bash
-   ./scripts/build-release-images.sh --tag 1.0.1 --platforms "linux/amd64,linux/arm64"
-   # Chỉ thêm --push khi đã đăng nhập GHCR và được cấp quyền phát hành
-   ```
-2. Đóng gói bộ bàn giao độc lập (`release/STAPlus-CRM-v1.0.1.zip`, kèm SHA-256 checksums, script local & cloud deploy; bản `v1.0.0` vẫn được giữ để rollback):
-   ```bash
-   ./scripts/package-release.sh --version 1.0.1
-   ```
-3. Trên máy đích (không cần source code, không cần build):
-   - **macOS / Linux:** `bash scripts/start.sh --demo` (hoặc `bash scripts/start.sh`)
-   - **Windows PowerShell:** `.\scripts\start.ps1 -Demo` (hoặc `.\scripts\start.ps1`)
-   - Hoặc dùng Compose trực tiếp:
-     ```bash
-     docker compose -f docker-compose.release.yml pull
-     docker compose -f docker-compose.release.yml -f docker-compose.release.demo.yml up -d
-     ```
-
-### Phương án C — Phân phối Offline (`docker save` / `docker load`)
-```bash
-# Đóng gói bản offline theo kiến trúc (arm64 hoặc amd64):
-./scripts/export-offline-bundle.sh --arch arm64 --tag 1.0.1
-./scripts/export-offline-bundle.sh --arch amd64 --tag 1.0.1
-
-# Trên máy đích không có Internet (đã cài Docker):
-bash scripts/import-offline-bundle.sh
-bash scripts/start.sh --demo --offline
-```
-
-### Triển khai Cloud Miễn phí (Oracle Cloud Always Free ARM64 / Cloudflare Tunnel)
-Xem hướng dẫn chi tiết 11 bước (không dùng VPS trả phí, không công khai mật khẩu ADMIN trong README) tại [`docs/deployment/FREE_CLOUD_DEPLOYMENT_GUIDE.md`](docs/deployment/FREE_CLOUD_DEPLOYMENT_GUIDE.md):
-```bash
-bash scripts/deploy-cloud.sh --mode cloud-demo --env-file .env.cloud-demo --init-only
-bash scripts/deploy-cloud.sh --mode cloud-demo --env-file .env.cloud-demo --tls
-```
-
-### Kiểm thử môi trường sạch & Demo Seeder Idempotent (Cô lập hoàn toàn)
-```bash
-./scripts/verify-docker-portability.sh
-```
-
-### Tài liệu Phát hành, Bảo mật, CI/CD & Cloud Deployment (`v1.0.1`)
-- **Quick Start:** [`QUICK_START.md`](QUICK_START.md) | **Phiên bản:** [`VERSION`](VERSION) & [`CHANGELOG.md`](CHANGELOG.md)
-- **Hướng dẫn Deploy Cloud Miễn phí (Oracle Cloud / Cloudflare Tunnel):** [`docs/deployment/FREE_CLOUD_DEPLOYMENT_GUIDE.md`](docs/deployment/FREE_CLOUD_DEPLOYMENT_GUIDE.md)
-- **Production & Cloud Demo Compose:** [`docker-compose.prod.yml`](docker-compose.prod.yml), [`docker-compose.cloud-demo.yml`](docker-compose.cloud-demo.yml) & [`docs/deployment/VPS_DEPLOYMENT_GUIDE.md`](docs/deployment/VPS_DEPLOYMENT_GUIDE.md)
-- **Báo cáo Bảo mật Trivy (Trước/Sau `v1.0.1`) & SBOM:** [`docs/deployment/SECURITY_REPORT.md`](docs/deployment/SECURITY_REPORT.md)
-- **Báo cáo Docker hóa & Tối ưu Image:** [`docs/deployment/DOCKERIZATION_REPORT.md`](docs/deployment/DOCKERIZATION_REPORT.md)
-- **Hướng dẫn Phát hành & Phân phối:** [`docs/deployment/RELEASE_GUIDE.md`](docs/deployment/RELEASE_GUIDE.md)
-- **Báo cáo Kiểm thử Môi trường sạch & Regression:** [`docs/deployment/PORTABILITY_TEST_REPORT.md`](docs/deployment/PORTABILITY_TEST_REPORT.md)
-- **Hướng dẫn CI/CD GitHub Actions & GHCR:** [`docs/deployment/CI_CD_GUIDE.md`](docs/deployment/CI_CD_GUIDE.md)
 
 ---
 

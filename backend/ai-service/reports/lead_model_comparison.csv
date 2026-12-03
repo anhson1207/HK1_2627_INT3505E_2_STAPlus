@@ -1,6 +1,0 @@
-model,val_roc_auc,val_pr_auc,val_brier_score,test_accuracy,test_precision,test_recall,test_f1,test_roc_auc,test_pr_auc,test_brier_score,test_precision_at_10pct,test_lift_at_10pct,test_precision_at_20pct,test_lift_at_20pct,best_params
-LogisticRegression,0.7292,0.7494,0.2097,0.6639,0.6878,0.7316,0.709,0.7299,0.7774,0.2079,0.8861,1.5831,0.866,1.5471,"{""clf__C"": 0.2, ""clf__class_weight"": null}"
-XGBoost,0.7251,0.7452,0.2113,0.6594,0.6867,0.7201,0.703,0.7168,0.764,0.2121,0.8861,1.5831,0.8412,1.5028,"{""clf__colsample_bytree"": 1.0, ""clf__learning_rate"": 0.04, ""clf__max_depth"": 4, ""clf__n_estimators"": 200, ""clf__subsample"": 0.9}"
-RandomForest,0.7189,0.7397,0.2137,0.6515,0.6752,0.7272,0.7002,0.7071,0.7556,0.2151,0.8911,1.592,0.8313,1.4851,"{""clf__max_depth"": 10, ""clf__min_samples_leaf"": 10, ""clf__n_estimators"": 200}"
-DecisionTree,0.6899,0.7037,0.2212,0.6515,0.6865,0.6944,0.6904,0.6858,0.7253,0.2218,0.8614,1.5389,0.7916,1.4142,"{""clf__max_depth"": 6, ""clf__min_samples_leaf"": 60}"
-DummyClassifier,0.4906,0.531,0.5069,0.5107,0.5656,0.5421,0.5536,0.5064,0.5629,0.4893,0.5792,1.0348,0.5658,1.0107,{}

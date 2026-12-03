@@ -1,0 +1,36 @@
+.env
+.env.*
+!/.env.example
+.deployed_tag_*
+.previous_tag_*
+backups/
+offline-bundle/
+logs/
+*.log
+*.dump
+hs_err_pid*.log
+replay_pid*.log
+
+# Java / Node build artifacts
+**/target/
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+
+# Python / AI Service runtime artifacts
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+backend/ai-service/data/*.db
+backend/ai-service/data/*.db-*
+
+# Demo seeder local state
+scripts/demo-data/.backups/
+scripts/demo-data/.demo_ref_map.json
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
