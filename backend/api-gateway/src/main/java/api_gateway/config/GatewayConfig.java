@@ -39,6 +39,9 @@ public class GatewayConfig {
     @Value("${services.analytics.url:http://localhost:8088}")
     private String analyticsServiceUrl;
 
+    @Value("${services.ai.url:http://localhost:8089}")
+    private String aiServiceUrl;
+
     @Bean
     public RouterFunction<ServerResponse> authRoute() {
         return GatewayRouterFunctions.route("auth-service")
@@ -136,6 +139,16 @@ public class GatewayConfig {
         return GatewayRouterFunctions.route("analytics-service")
                 .route(request -> request.path().startsWith("/api/v1/analytics"), http())
                 .before(uri(analyticsServiceUrl))
+                .after(dedupeResponseHeader("Access-Control-Allow-Origin", DedupeStrategy.RETAIN_UNIQUE))
+                .after(dedupeResponseHeader("Access-Control-Allow-Credentials", DedupeStrategy.RETAIN_UNIQUE))
+                .build();
+    }
+
+    @Bean
+    public RouterFunction<ServerResponse> aiRoute() {
+        return GatewayRouterFunctions.route("ai-service")
+                .route(request -> request.path().startsWith("/api/v1/ai"), http())
+                .before(uri(aiServiceUrl))
                 .after(dedupeResponseHeader("Access-Control-Allow-Origin", DedupeStrategy.RETAIN_UNIQUE))
                 .after(dedupeResponseHeader("Access-Control-Allow-Credentials", DedupeStrategy.RETAIN_UNIQUE))
                 .build();

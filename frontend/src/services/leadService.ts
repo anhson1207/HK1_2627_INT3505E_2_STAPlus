@@ -1,24 +1,127 @@
-import api, { ApiError, hasConfiguredApi } from "./api";
+import api, { ApiError } from "./api";
 import { mockLeads } from "../data/mockLeads";
 import type { AssignmentRule, AutoAssignResult, ConvertLeadPayload, ConvertLeadResult, Lead, LeadPayload, LeadQuery, LeadSource, LeadStatus } from "../types/lead";
 import { customerService } from "./customerService";
 import { dealService } from "./dealService";
+import { userService } from "./userService";
+import { chatService } from "./chatService";
+import { useAuthStore } from "../stores/authStore";
 
-export const SALES_REPRESENTATIVES: Record<number, { name: string; email: string; avatarColor: string }> = {
-    1: { name: "Nguyễn Anh Sơn", email: "son@crm.com", avatarColor: "bg-blue-100 text-blue-700" },
-    2: { name: "Trần Minh", email: "sales@crm.com", avatarColor: "bg-emerald-100 text-emerald-700" },
-    4: { name: "Phạm Bảo Trúc", email: "truc@crm.com", avatarColor: "bg-purple-100 text-purple-700" },
-    5: { name: "Đỗ Hải Anh", email: "haianh@crm.com", avatarColor: "bg-cyan-100 text-cyan-700" },
-    7: { name: "Bùi Hoàng Nam", email: "nam@crm.com", avatarColor: "bg-amber-100 text-amber-700" },
-    9: { name: "Ngô Quốc Huy", email: "huy@crm.com", avatarColor: "bg-indigo-100 text-indigo-700" },
-};
+export interface SalesRepresentativeOption {
+    id: number;
+    name: string;
+    email: string;
+    role: string;
+    department?: string;
+    avatarColor: string;
+}
+
+const AVATAR_COLORS = [
+    "bg-emerald-100 text-emerald-700",
+    "bg-purple-100 text-purple-700",
+    "bg-sky-100 text-sky-700",
+    "bg-amber-100 text-amber-700",
+    "bg-indigo-100 text-indigo-700",
+    "bg-rose-100 text-rose-700",
+    "bg-teal-100 text-teal-700",
+    "bg-blue-100 text-blue-700",
+    "bg-orange-100 text-orange-700",
+    "bg-cyan-100 text-cyan-700",
+];
+
+function getAvatarColor(id: number): string {
+    return AVATAR_COLORS[Math.abs(id) % AVATAR_COLORS.length];
+}
+
+const DIRECTORY_TTL_MS = 60_000;
+const userDirectoryCache = new Map<number, SalesRepresentativeOption>();
+let directoryLoadedAt = 0;
+let directoryLoadPromise: Promise<void> | null = null;
+
+function seedCurrentUserIntoDirectory() {
+    const currentUser = useAuthStore.getState().user;
+    if (!currentUser?.id) return;
+    if (!userDirectoryCache.has(currentUser.id)) {
+        const email = currentUser.email ?? "";
+        userDirectoryCache.set(currentUser.id, {
+            id: currentUser.id,
+            name: currentUser.fullName?.trim() || email || `User #${currentUser.id}`,
+            email,
+            role: currentUser.role,
+            department: currentUser.department,
+            avatarColor: getAvatarColor(currentUser.id),
+        });
+    }
+}
+
+export async function ensureSalesDirectoryLoaded(force = false): Promise<void> {
+    seedCurrentUserIntoDirectory();
+    if (!force && directoryLoadedAt > 0 && Date.now() - directoryLoadedAt < DIRECTORY_TTL_MS && userDirectoryCache.size > 1) {
+        return;
+    }
+    if (directoryLoadPromise && !force) {
+        return directoryLoadPromise;
+    }
+
+    const loadTask = (async () => {
+        const currentUser = useAuthStore.getState().user;
+        try {
+            if (currentUser?.role === "ADMIN") {
+                const users = await userService.getUsers();
+                userDirectoryCache.clear();
+                users
+                    .filter((u) => u.status === "ACTIVE")
+                    .forEach((u) => {
+                        userDirectoryCache.set(u.id, {
+                            id: u.id,
+                            name: u.fullName || u.email,
+                            email: u.email,
+                            role: u.role,
+                            department: u.department ?? undefined,
+                            avatarColor: getAvatarColor(u.id),
+                        });
+                    });
+                directoryLoadedAt = Date.now();
+                return;
+            }
+
+            const colleagues = await chatService.searchUsers("");
+            colleagues.forEach((u) => {
+                const email = u.email ?? "";
+                userDirectoryCache.set(u.id, {
+                    id: u.id,
+                    name: u.fullName?.trim() || u.username || email || `User #${u.id}`,
+                    email,
+                    role: u.role,
+                    department: u.department ?? undefined,
+                    avatarColor: getAvatarColor(u.id),
+                });
+            });
+            seedCurrentUserIntoDirectory();
+            directoryLoadedAt = Date.now();
+        } catch {
+            seedCurrentUserIntoDirectory();
+        }
+    })().finally(() => {
+        directoryLoadPromise = null;
+    });
+
+    directoryLoadPromise = loadTask;
+    return loadTask;
+}
 
 export function getSalesOwnerName(userId?: number | null): string | undefined {
     if (!userId) return undefined;
-    return SALES_REPRESENTATIVES[userId]?.name || `Sales #${userId}`;
+    const cached = userDirectoryCache.get(userId);
+    if (cached) return cached.name;
+    const currentUser = useAuthStore.getState().user;
+    if (currentUser?.id === userId) {
+        return currentUser.fullName || currentUser.email;
+    }
+    return `Sales #${userId}`;
 }
 
-const useLeadMockApi = import.meta.env.VITE_USE_LEAD_MOCK_API !== "false";
+const useLeadMockApi = import.meta.env.DEV && import.meta.env.VITE_USE_LEAD_MOCK_API === "true";
 
 export interface LeadListResponse {
     content: Lead[];
@@ -165,6 +268,7 @@ function mapBackendLeadToFrontend(item: BackendLead): Lead {
         company: item.company || undefined,
         source: mapBackendSourceToFrontend(item.source),
         status: item.status,
+        notes: item.notes || undefined,
         ownerId: item.assignedUserId || undefined,
         ownerName: getSalesOwnerName(item.assignedUserId),
         createdAt: item.createdAt,
@@ -175,10 +279,13 @@ function mapBackendLeadToFrontend(item: BackendLead): Lead {
 function mapFrontendPayloadToBackend(data: LeadPayload) {
     let assignedUserId = data.ownerId || null;
     if (!assignedUserId && data.ownerName) {
-        const found = Object.entries(SALES_REPRESENTATIVES).find(
-            ([_, s]) => s.name.toLowerCase() === data.ownerName?.trim().toLowerCase()
-        );
-        if (found) assignedUserId = Number(found[0]);
+        const normalizedTarget = data.ownerName.trim().toLowerCase();
+        for (const [id, rep] of userDirectoryCache.entries()) {
+            if (rep.name.trim().toLowerCase() === normalizedTarget) {
+                assignedUserId = id;
+                break;
+            }
+        }
     }
     return {
         fullName: combineFullName(data.firstName, data.lastName),
@@ -187,7 +294,7 @@ function mapFrontendPayloadToBackend(data: LeadPayload) {
         company: data.company?.trim() || null,
         source: mapFrontendSourceToBackend(data.source) ?? "OTHER",
         status: data.status,
-        notes: null,
+        notes: data.notes?.trim() || null,
         assignedUserId,
     };
 }
@@ -198,13 +305,22 @@ export function getErrorMessage(error: unknown): string {
 }
 
 export const leadService = {
-    getLeads: async (query: LeadQuery = {}): Promise<LeadListResponse> => {
-        if (useLeadMockApi || !hasConfiguredApi) return getLocalLeads(query);
+    getSalesRepresentatives: async (force = false): Promise<SalesRepresentativeOption[]> => {
+        await ensureSalesDirectoryLoaded(force);
+        const all = Array.from(userDirectoryCache.values()).sort((a, b) => a.id - b.id);
+        const salesOnly = all.filter((u) => u.role === "SALES");
+        if (salesOnly.length > 0) return salesOnly;
+        return all.filter((u) => u.role === "ADMIN" || u.role === "MANAGER");
+    },
 
-        try {
-            const page = Math.max(0, query.page ?? 0);
-            const size = Math.min(Math.max(1, query.size ?? 10), 100);
-            const response = await api.get<BackendPageResponse<BackendLead>>("/leads", {
+    getLeads: async (query: LeadQuery = {}): Promise<LeadListResponse> => {
+        if (useLeadMockApi) return getLocalLeads(query);
+
+        const page = Math.max(0, query.page ?? 0);
+        const size = Math.min(Math.max(1, query.size ?? 10), 100);
+        const [, response] = await Promise.all([
+            ensureSalesDirectoryLoaded(),
+            api.get<BackendPageResponse<BackendLead>>("/leads", {
                 params: {
                     page,
                     size,
@@ -213,40 +329,33 @@ export const leadService = {
                     source: mapFrontendSourceToBackend(query.source),
                     assignedUserId: query.assignedUserId || undefined,
                 },
-            });
-            return {
-                content: response.data.content.map(mapBackendLeadToFrontend),
-                page: response.data.page,
-                size: response.data.size,
-                totalElements: response.data.totalElements,
-                totalPages: response.data.totalPages,
-            };
-        } catch (error) {
-            console.warn("Failed to fetch leads from API, falling back to local storage:", error);
-            return getLocalLeads(query);
-        }
+            }),
+        ]);
+        return {
+            content: response.data.content.map(mapBackendLeadToFrontend),
+            page: response.data.page,
+            size: response.data.size,
+            totalElements: response.data.totalElements,
+            totalPages: response.data.totalPages,
+        };
     },
 
     getLeadById: async (id: number): Promise<Lead> => {
-        if (useLeadMockApi || !hasConfiguredApi) {
+        if (useLeadMockApi) {
             const lead = readLocalLeads().find((item) => item.id === id);
             if (!lead) throw new ApiError("Không tìm thấy Lead.", 404);
             return { ...lead };
         }
 
-        try {
-            const response = await api.get<BackendLead>(`/leads/${id}`);
-            return mapBackendLeadToFrontend(response.data);
-        } catch (error) {
-            console.warn(`Failed to fetch lead ${id} from API, falling back to local storage:`, error);
-            const localLead = readLocalLeads().find((item) => item.id === id);
-            if (localLead) return { ...localLead };
-            throw error;
-        }
+        const [, response] = await Promise.all([
+            ensureSalesDirectoryLoaded(),
+            api.get<BackendLead>(`/leads/${id}`),
+        ]);
+        return mapBackendLeadToFrontend(response.data);
     },
 
     createLead: async (data: LeadPayload): Promise<Lead> => {
-        if (useLeadMockApi || !hasConfiguredApi) {
+        if (useLeadMockApi) {
             const leads = readLocalLeads();
             const now = new Date().toISOString();
             const lead: Lead = {
@@ -259,12 +368,13 @@ export const leadService = {
             return { ...lead };
         }
 
+        await ensureSalesDirectoryLoaded();
         const response = await api.post<BackendLead>("/leads", mapFrontendPayloadToBackend(data));
         return mapBackendLeadToFrontend(response.data);
     },
 
     updateLead: async (id: number, data: LeadPayload): Promise<Lead> => {
-        if (useLeadMockApi || !hasConfiguredApi) {
+        if (useLeadMockApi) {
             const leads = readLocalLeads();
             const index = leads.findIndex((item) => item.id === id);
             if (index === -1) throw new ApiError("Không tìm thấy Lead.", 404);
@@ -274,12 +384,13 @@ export const leadService = {
             return { ...updated };
         }
 
+        await ensureSalesDirectoryLoaded();
         const response = await api.put<BackendLead>(`/leads/${id}`, mapFrontendPayloadToBackend(data));
         return mapBackendLeadToFrontend(response.data);
     },
 
     deleteLead: async (id: number): Promise<void> => {
-        if (useLeadMockApi || !hasConfiguredApi) {
+        if (useLeadMockApi) {
             const leads = readLocalLeads();
             if (!leads.some((item) => item.id === id)) throw new ApiError("Không tìm thấy Lead.", 404);
             writeLocalLeads(leads.filter((item) => item.id !== id));
@@ -292,7 +403,7 @@ export const leadService = {
     importLeads: async (items: LeadPayload[]): Promise<{ imported: number; total: number; errors?: string[] }> => {
         if (!items || items.length === 0) return { imported: 0, total: 0 };
 
-        if (useLeadMockApi || !hasConfiguredApi) {
+        if (useLeadMockApi) {
             const leads = readLocalLeads();
             let currentMaxId = leads.reduce((maxId, item) => Math.max(maxId, item.id), 0);
             const now = new Date().toISOString();
@@ -320,8 +431,10 @@ export const leadService = {
                 total: response.data.total,
                 errors: response.data.errors,
             };
-        } catch {
-            // Fallback to sequential create if import batch fails
+        } catch (error) {
+            // Only older backends without a batch endpoint may use individual creates.
+            if (!(error instanceof ApiError) || ![404, 405].includes(error.status)) throw error;
+            // Fallback to sequential create if batch endpoint is unsupported
             let imported = 0;
             for (const item of items) {
                 try {
@@ -339,7 +452,7 @@ export const leadService = {
         channel: string,
         payload: { fullName: string; email?: string; phone?: string; company?: string; notes?: string; source?: LeadSource }
     ): Promise<Lead> => {
-        if (useLeadMockApi || !hasConfiguredApi) {
+        if (useLeadMockApi) {
             const { firstName, lastName } = splitFullName(payload.fullName);
             const channelSource = payload.source || (
                 channel.toLowerCase().includes("facebook") ? "FACEBOOK" :
@@ -359,12 +472,13 @@ export const leadService = {
             });
         }
 
+        await ensureSalesDirectoryLoaded();
         const response = await api.post<BackendLead>(`/leads/webhook/${channel}`, payload);
         return mapBackendLeadToFrontend(response.data);
     },
 
     getAssignmentRules: async (): Promise<AssignmentRule> => {
-        if (useLeadMockApi || !hasConfiguredApi) {
+        if (useLeadMockApi) {
             const raw = localStorage.getItem("crm-soa.assignment-rules");
             if (raw) {
                 try { return JSON.parse(raw) as AssignmentRule; } catch { /* ignore */ }
@@ -384,7 +498,7 @@ export const leadService = {
     },
 
     updateAssignmentRules: async (rules: AssignmentRule): Promise<AssignmentRule> => {
-        if (useLeadMockApi || !hasConfiguredApi) {
+        if (useLeadMockApi) {
             localStorage.setItem("crm-soa.assignment-rules", JSON.stringify(rules));
             return rules;
         }
@@ -394,7 +508,7 @@ export const leadService = {
     },
 
     autoAssignPendingLeads: async (): Promise<AutoAssignResult> => {
-        if (useLeadMockApi || !hasConfiguredApi) {
+        if (useLeadMockApi) {
             const leads = readLocalLeads();
             const activeSalesIds = [2, 4, 5];
             let assignedCount = 0;
@@ -430,13 +544,9 @@ export const leadService = {
     },
 
     convertLead: async (id: number, payload: ConvertLeadPayload = {}): Promise<ConvertLeadResult> => {
-        if (!useLeadMockApi && hasConfiguredApi) {
-            try {
-                const response = await api.post<ConvertLeadResult>(`/leads/${id}/convert`, payload);
-                return response.data;
-            } catch (err) {
-                console.warn(`API convert failed for lead ${id}, falling back to local client execution:`, err);
-            }
+        if (!useLeadMockApi) {
+            const response = await api.post<ConvertLeadResult>(`/leads/${id}/convert`, payload);
+            return response.data;
         }
 
         // Local fallback execution
@@ -467,7 +577,7 @@ export const leadService = {
                 const deal = await dealService.createDeal({
                     name: dealName,
                     value: payload.dealAmount || 0,
-                    stage: (payload.dealStage as any) || "QUALIFIED",
+                    stage: (payload.dealStage as import("../types/deal").DealStage) || "QUALIFIED",
                     probability: 50,
                     customerId: customer.id,
                     ownerName: lead.ownerName || "Sales Rep",

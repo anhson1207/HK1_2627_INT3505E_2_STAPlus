@@ -233,20 +233,18 @@ export default function SupportDashboard({ user }: SupportDashboardProps) {
                                         <div
                                             key={ticket.id}
                                             onClick={() => navigate(`/tickets/${ticket.id}`)}
-                                            className="group flex cursor-pointer items-center justify-between py-3.5 px-3 rounded-md hover:bg-(--crm-surface-hover) transition"
+                                            className="group flex cursor-pointer items-center justify-between gap-4 py-3.5 px-3 rounded-md hover:bg-(--crm-surface-hover) transition"
                                         >
                                             <div className="min-w-0 flex-1">
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <span className="font-mono text-xs font-bold text-(--crm-text-secondary)">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="shrink-0 font-mono text-xs font-bold text-(--crm-text-secondary)">
                                                         #{ticket.id}
                                                     </span>
                                                     <p className="truncate text-sm font-semibold text-(--crm-heading) group-hover:text-(--crm-primary)">
                                                         {ticket.subject}
                                                     </p>
-                                                    <TicketPriorityBadge priority={ticket.priority} />
-                                                    <TicketStatusBadge status={ticket.status} />
                                                 </div>
-                                                <div className="mt-1 flex items-center gap-4 text-xs text-(--crm-text-secondary)">
+                                                <div className="mt-1 flex flex-wrap items-center gap-4 text-xs text-(--crm-text-secondary)">
                                                     <span>
                                                         Khách hàng:{" "}
                                                         <strong className="text-(--crm-text)">
@@ -270,7 +268,9 @@ export default function SupportDashboard({ user }: SupportDashboardProps) {
                                                 </div>
                                             </div>
 
-                                            <div className="flex items-center gap-2 shrink-0">
+                                            <div className="flex shrink-0 items-center gap-2.5">
+                                                <TicketPriorityBadge priority={ticket.priority} />
+                                                <TicketStatusBadge status={ticket.status} />
                                                 <button
                                                     type="button"
                                                     onClick={(e) => {

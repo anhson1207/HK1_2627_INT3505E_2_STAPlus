@@ -12,8 +12,11 @@ import lombok.NoArgsConstructor;
 public class ChatUserResponse {
     private Long id;
     private String username;
+    private String fullName;
     private String email;
     private String role;
     private String status;
+    private String department;
+    private String avatarUrl;
 }
 

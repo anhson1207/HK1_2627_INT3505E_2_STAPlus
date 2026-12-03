@@ -2,7 +2,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Architecture-Microservices%20%2F%20SOA-blue?style=for-the-badge&logo=apache" alt="SOA Architecture" />
-  <img src="https://img.shields.io/badge/Backend-Spring%20Boot%203-brightgreen?style=for-the-badge&logo=springboot" alt="Spring Boot 3" />
+  <img src="https://img.shields.io/badge/Backend-Spring%20Boot%204.x-brightgreen?style=for-the-badge&logo=springboot" alt="Spring Boot 4.x" />
   <img src="https://img.shields.io/badge/Frontend-React%2019%20%2B%20TypeScript-61DAFB?style=for-the-badge&logo=react" alt="React 19" />
   <img src="https://img.shields.io/badge/Database-PostgreSQL%2016-336791?style=for-the-badge&logo=postgresql" alt="PostgreSQL" />
   <img src="https://img.shields.io/badge/Realtime-WebSocket%20%2F%20STOMP-orange?style=for-the-badge&logo=socketdotio" alt="WebSocket" />
@@ -24,6 +24,36 @@ Hệ thống giải quyết triệt để các bài toán phân mảnh dữ li�
 
 ---
 
+## Phạm vi triển khai và kiểm tra local
+
+Mỗi hệ thống phục vụ **một công ty**. Database ràng buộc chỉ có một Organization;
+setup lại trả lỗi 409 và cập nhật đồng thời được kiểm soát bằng optimistic locking.
+Nếu hệ thống đã có người dùng nhưng chưa hoàn tất setup, cần `BOOTSTRAP_TOKEN`
+được cấu hình ở server. Không dùng chung database, JWT secret hoặc internal key
+cho các công ty khác nhau. Chỉ công khai gateway, Auth và điểm kết nối Chat cần thiết;
+các cổng nghiệp vụ còn lại phải nằm trong mạng nội bộ.
+
+Frontend mặc định dùng API thật. Lỗi kết nối không tạo phiên đăng nhập demo, không
+trả lead/thông báo giả và không báo lưu nhắc việc thành công vào localStorage.
+Analytics trả lỗi 502 khi thiếu dữ liệu từ dịch vụ nghiệp vụ; không thay lỗi kết nối
+bằng doanh thu bằng 0 hoặc tự tạo báo cáo mẫu. Một công ty chưa có dữ liệu hợp lệ
+vẫn có thể nhận báo cáo bằng 0.
+
+```sh
+cd frontend
+npm ci
+npm run lint
+npm run build
+npm run test:auth
+npm run test:ui
+```
+
+`test:auth` dùng API được giả lập trong trình duyệt, không ghi dữ liệu CRM local.
+`test:integration` cần toàn bộ dịch vụ đang chạy và database dùng riêng cho kiểm thử.
+Auth backend tests dùng H2 trong bộ nhớ; chạy bằng `bash ./mvnw test` trong
+`backend/auth-service`. Analytics tests dùng H2 và HTTP stub, không cần RabbitMQ.
+Chi tiết endpoint hiện hành nằm trong [frontend/AUTH_CONTRACT.md](frontend/AUTH_CONTRACT.md).
+
 ## 🏗️ 2. Sơ Đồ Kiến Trúc Hệ Thống (System Architecture)
 
 Hệ thống được module hóa thành **9 Microservices độc lập**, giao tiếp thông qua **API Gateway tập trung** và cơ chế liên lạc nội bộ an toàn (JWT Stateless + Internal Service Keys):
@@ -35,7 +65,7 @@ flowchart TD
     end
 
     subgraph GatewayLayer["🚪 API Gateway Layer (:8080)"]
-        GW["Spring Cloud Gateway MVC<br/>- CORS Handling & Security Proxy<br/>- Request Routing & Rate Limiting"]
+        GW["Spring Cloud Gateway MVC<br/>- CORS Handling & Security Proxy<br/>- Request Routing & JWT Validation"]
     end
 
     subgraph ServiceLayer["⚙️ Core Microservices Layer"]
@@ -139,9 +169,9 @@ Khác với các CRM thông thường hiển thị chung một màn hình cho m�
 ## 🛠️ 5. Công Nghệ & Kỹ Thuật Nổi Bật (Tech Stack & Highlights)
 
 ### Backend (Microservices)
-- **Framework**: Java 17, Spring Boot 3.3.x, Spring Cloud Gateway MVC.
+- **Framework**: Java 21, Spring Boot 4.x, Spring Cloud Gateway MVC.
 - **Bảo mật**: Spring Security, JWT (Access Token + Refresh Token cơ chế xoay vòng), BCrypt Password Hashing, RBAC Filter.
-- **Giao tiếp Realtime**: WebSocket với giao thức STOMP, SockJS fallback, cơ chế Chat Presence (Online/Offline tracking).
+- **Giao tiếp Realtime**: WebSocket với giao thức STOMP, cơ chế Chat Presence (Online/Offline tracking).
 - **Cơ sở dữ liệu**: PostgreSQL với kiến trúc Database-per-Service (3 databases tách biệt: `crm_db`, `sales_db`, `chat_db`), kết hợp Spring Data JPA & Hibernate.
 - **Tính năng nổi bật**:
   - Webhook Receiver tự động chuẩn hóa Lead từ nhiều nguồn (Website, Facebook, Zalo, Google Ads).
@@ -151,7 +181,7 @@ Khác với các CRM thông thường hiển thị chung một màn hình cho m�
   - Khảo sát độ hài lòng khách hàng CSAT (1 - 5 sao) lưu trữ bền vững.
 
 ### Frontend (Modern SPA)
-- **Core**: React 19, TypeScript, Vite Bundler (biên dịch siêu tốc < 1 giây).
+- **Core**: React 19, TypeScript, Vite Bundler.
 - **Thiết kế & Giao diện**: 
   - Hệ thống Design System lấy cảm hứng từ **Monday.com CRM** (`monday-inspired-crm.css`).
   - Hỗ trợ đầy đủ **Chế độ Sáng / Tối (Dark / Light Mode)** linh hoạt theo người dùng.
@@ -165,9 +195,10 @@ Khác với các CRM thông thường hiển thị chung một màn hình cho m�
 ## 🚀 6. Hướng Dẫn Cài Đặt & Khởi Chạy (Quick Start)
 
 ### Yêu cầu tiên quyết
-- **JDK 17** trở lên.
-- **Node.js 20+** & **npm 10+**.
-- **PostgreSQL 15+** đang chạy trên cổng mặc định `5432`.
+- **JDK 21** trở lên.
+- **Node.js 20.19+ hoặc 22.12+** & **npm**.
+- **PostgreSQL** đang chạy trên cổng mặc định `5432`.
+- **RabbitMQ** đang chạy trên cổng `5672` cho Sales, Support, Notification và Analytics.
 
 ---
 
@@ -180,52 +211,33 @@ CREATE DATABASE chat_db;
 ```
 
 ### Bước 2: Cấu hình biến môi trường
-Sao chép file mẫu và cấu hình thông số kết nối:
-```bash
-cp .env.example .env
-```
-*(Chỉnh sửa username/password database trong `.env` nếu cần thiết)*
-
----
-
-### Bước 3: Khởi động toàn bộ Backend Microservices
-Dự án đã tích hợp sẵn script quản lý tự động:
 
 ```bash
-# Cấp quyền thực thi (chỉ cần chạy lần đầu)
-chmod +x start-backend.sh stop-backend.sh status.sh
-
-# Khởi động toàn bộ 9 microservices
-./start-backend.sh
+cp backend/development.env.example backend/.env.local
 ```
 
-Kiểm tra trạng thái các service:
+Thay các giá trị `replace-with-...` trong file local bằng cấu hình của bạn.
+File `.env.local` được Git bỏ qua. Mỗi công ty dùng một bộ database và secret riêng.
+Không dùng một `DB_URL` chung cho cả 9 service: Auth/Lead/Customer dùng `crm_db`,
+Chat dùng `chat_db`, Sales/Support/Notification/Analytics dùng `sales_db`.
+
+### Bước 3: Khởi động Backend Microservices
+
+Mở terminal riêng cho mỗi service. Ví dụ với Auth:
+
 ```bash
-./status.sh
-```
-Kết quả hiển thị:
-```text
-====================================================================
-           📊 BẢNG TRẠNG THÁI HỆ THỐNG CRM STAPLUS                
-====================================================================
-Dịch vụ                     Cổng       Trạng thái     PID            
---------------------------------------------------------------------
-PostgreSQL (Database)       5432       RUNNING        ...
-API Gateway (Entry)         8080       RUNNING        ...
-Auth Service                8081       RUNNING        ...
-Lead Service                8082       RUNNING        ...
-Customer Service            8083       RUNNING        ...
-Sales Service               8084       RUNNING        ...
-Support Service             8085       RUNNING        ...
-Chat Service (WS)           8086       RUNNING        ...
-Notification Service        8087       RUNNING        ...
-Analytics Service           8088       RUNNING        ...
---------------------------------------------------------------------
-Frontend (Vite)             5173       RUNNING        ...
-====================================================================
+cd backend/auth-service
+set -a
+source ../.env.local
+set +a
+bash ./mvnw spring-boot:run
 ```
 
----
+Lặp lại cho `api-gateway`, `lead-service`, `customer-service`, `sales-service`,
+`support-service`, `chat-service`, `notification-service` và `analytics-service`.
+Maven Wrapper được lưu theo từng service; không cần cài `mvn` toàn cục.
+Các cổng tương ứng được liệt kê trong sơ đồ ở trên. Script `start-backend.sh` và
+`status.sh` nếu có trong workspace là tiện ích local, không được theo dõi trong Git.
 
 ### Bước 4: Khởi động Frontend
 Mở một terminal mới:
@@ -241,7 +253,10 @@ Truy cập ứng dụng tại: 👉 **`http://localhost:5173`**
 
 ## 🔑 7. Tài Khoản Trải Nghiệm Mẫu (Demo Accounts)
 
-Hệ thống đã được nạp sẵn dữ liệu mẫu đại diện cho 3 vai trò chính để phục vụ demo và đánh giá:
+Các tài khoản sau chỉ dùng khi backend đã tạo đúng tài khoản demo. Admin được tạo
+theo `ADMIN_*` khi chưa tồn tại; Sales/Support cần bật `app.demo-users.enabled`.
+Mật khẩu thực tế có thể khác nếu đã cấu hình hoặc thay đổi. Frontend không đăng nhập
+offline và không tự tạo các tài khoản này.
 
 | Vai trò | Tên đăng nhập (Username) | Mật khẩu (Password) | Chức năng trải nghiệm chính |
 | :--- | :--- | :--- | :--- |
@@ -275,9 +290,6 @@ CRM-SOA/
 │   │   ├── stores/           # Quản lý Global State bằng Zustand
 │   │   └── styles/           # Design System Monday.com CRM
 │   └── package.json
-├── start-backend.sh          # Script khởi động tự động tất cả các service
-├── stop-backend.sh           # Script dừng các service an toàn
-├── status.sh                 # Script kiểm tra bảng trạng thái cổng & tiến trình
 └── README.md                 # Tài liệu hướng dẫn tổng quan dự án
 ```
 
@@ -291,6 +303,123 @@ CRM-SOA/
   - Trợ lý ảo AI tóm tắt nội dung cuộc gọi/email và tự động tạo Ticket hỗ trợ.
 - 📱 **Hỗ trợ Đa nền tảng**: Xây dựng phiên bản Mobile App (React Native / Flutter) dành riêng cho nhân viên Sales thị trường.
 - 💬 **Tích hợp Đa kênh mở rộng**: Kết nối trực tiếp Zalo ZNS, SMS Brandname, và tổng đài VoIP ảo (Call Center).
+
+---
+
+## 🐳 Triển khai Toàn bộ Hệ thống bằng Docker (Windows / macOS / Linux)
+
+STAPlus CRM đã được Docker hóa hoàn chỉnh gồm **13 container** (React/Nginx Frontend, API Gateway, 8 Java Spring Boot Microservices, Python FastAPI AI Lead Scoring Service, PostgreSQL 16 và RabbitMQ 3.13). Máy đích **chỉ cần cài Docker** — không cần cài Java, Maven, Node.js, Python, PostgreSQL hay RabbitMQ.
+
+### Yêu cầu tối thiểu
+- **Phần mềm:** Docker Engine ≥ 24 + Docker Compose v2 (Docker Desktop trên Windows/macOS, hoặc Docker Engine + `docker-compose-plugin` trên Linux).
+- **Phần cứng:** CPU ≥ 4 nhân, RAM ≥ 8 GB (khuyến nghị 12–16 GB khi build lần đầu), dung lượng trống ≥ 10 GB.
+
+### Cài đặt Docker nhanh
+- **Windows:** Cài [Docker Desktop for Windows](https://www.docker.com/products/docker-desktop/) (bật WSL2 backend + Linux containers).
+- **macOS (Apple Silicon / Intel):** Cài Docker Desktop for Mac hoặc OrbStack.
+- **Linux (Ubuntu/Debian):** `curl -fsSL https://get.docker.com | sh` và thêm user vào nhóm `docker`.
+
+### Bước 1 — Khởi tạo cấu hình môi trường (`.env`)
+Tự động sinh khóa bí mật mạnh (`JWT_SECRET`, `INTERNAL_SERVICE_KEY`, `POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`) từ [`.env.example`](.env.example):
+
+- **macOS / Linux:**
+  ```bash
+  ./scripts/bootstrap.sh          # Môi trường sạch (Normal)
+  ./scripts/bootstrap.sh --demo   # Hoặc môi trường Demo (kèm mật khẩu demo)
+  ```
+- **Windows PowerShell:**
+  ```powershell
+  .\scripts\bootstrap.ps1         # Môi trường sạch (Normal)
+  .\scripts\bootstrap.ps1 -Demo   # Hoặc môi trường Demo
+  ```
+
+### Bước 2 — Khởi động hệ thống (Phương án A: Source Distribution)
+
+- **Môi trường sạch (Normal — không tự seed dữ liệu mẫu):**
+  ```bash
+  docker compose up -d --build
+  ```
+- **Môi trường Demo (tự khởi tạo Công ty Thương mại CRM, 21 tài khoản, 200 Lead, 100 Customer, 80 Deal, 100 Ticket, 60 lịch chăm sóc, 100 thông báo, 35 hội thoại & 500 tin nhắn — chạy nhiều lần không trùng dữ liệu):**
+  ```bash
+  docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build
+  ```
+
+### Bước 3 — Truy cập & Quản lý vận hành
+| Thành phần | URL truy cập | Ghi chú |
+|---|---|---|
+| **Frontend Web (Nginx Same-Origin)** | `http://localhost` (hoặc `http://localhost:${FRONTEND_PORT}`) | Tự proxy `/api/`, `/deals`, `/tickets` và WebSocket `/ws/chat` |
+| **API Gateway** | `http://localhost:8080` | Dùng cho Postman ([`STAPlus_AI_Postman_Collection.json`](STAPlus_AI_Postman_Collection.json)) |
+| **Đặc tả OpenAPI (AI Service)** | [`docs/ai/openapi-ai.yaml`](docs/ai/openapi-ai.yaml) | Xem Swagger trực tiếp qua container `ai-service` |
+
+**Các lệnh vận hành cơ bản:**
+```bash
+docker compose ps                     # Kiểm tra trạng thái & healthcheck
+docker compose logs -f api-gateway    # Xem log từng service
+docker compose restart ai-service     # Khởi động lại 1 service
+docker compose down                   # Dừng hệ thống (GIỮ NGUYÊN dữ liệu volumes)
+```
+> ⚠️ **Lưu ý:** Không chạy `docker compose down -v` nếu muốn giữ nguyên dữ liệu PostgreSQL, RabbitMQ và tệp đính kèm Chat.
+
+### Backup & Restore dữ liệu (Logical Dump — tương thích đa nền tảng)
+```bash
+# Sao lưu toàn bộ crm_db, sales_db, chat_db + file đính kèm Chat
+./scripts/backup-db.sh
+
+# Khôi phục sang máy mới hoặc sau sự cố
+./scripts/restore-db.sh backups/staplus_YYYYMMDD_HHMMSS
+```
+
+### Phương án B — Phân phối qua Bản Release `v1.0.1` & GHCR (Không cần Source Code)
+1. Build multi-platform (`linux/amd64,linux/arm64`) bằng Docker Buildx:
+   ```bash
+   ./scripts/build-release-images.sh --tag 1.0.1 --platforms "linux/amd64,linux/arm64"
+   # Chỉ thêm --push khi đã đăng nhập GHCR và được cấp quyền phát hành
+   ```
+2. Đóng gói bộ bàn giao độc lập (`release/STAPlus-CRM-v1.0.1.zip`, kèm SHA-256 checksums, script local & cloud deploy; bản `v1.0.0` vẫn được giữ để rollback):
+   ```bash
+   ./scripts/package-release.sh --version 1.0.1
+   ```
+3. Trên máy đích (không cần source code, không cần build):
+   - **macOS / Linux:** `bash scripts/start.sh --demo` (hoặc `bash scripts/start.sh`)
+   - **Windows PowerShell:** `.\scripts\start.ps1 -Demo` (hoặc `.\scripts\start.ps1`)
+   - Hoặc dùng Compose trực tiếp:
+     ```bash
+     docker compose -f docker-compose.release.yml pull
+     docker compose -f docker-compose.release.yml -f docker-compose.release.demo.yml up -d
+     ```
+
+### Phương án C — Phân phối Offline (`docker save` / `docker load`)
+```bash
+# Đóng gói bản offline theo kiến trúc (arm64 hoặc amd64):
+./scripts/export-offline-bundle.sh --arch arm64 --tag 1.0.1
+./scripts/export-offline-bundle.sh --arch amd64 --tag 1.0.1
+
+# Trên máy đích không có Internet (đã cài Docker):
+bash scripts/import-offline-bundle.sh
+bash scripts/start.sh --demo --offline
+```
+
+### Triển khai Cloud Miễn phí (Oracle Cloud Always Free ARM64 / Cloudflare Tunnel)
+Xem hướng dẫn chi tiết 11 bước (không dùng VPS trả phí, không công khai mật khẩu ADMIN trong README) tại [`docs/deployment/FREE_CLOUD_DEPLOYMENT_GUIDE.md`](docs/deployment/FREE_CLOUD_DEPLOYMENT_GUIDE.md):
+```bash
+bash scripts/deploy-cloud.sh --mode cloud-demo --env-file .env.cloud-demo --init-only
+bash scripts/deploy-cloud.sh --mode cloud-demo --env-file .env.cloud-demo --tls
+```
+
+### Kiểm thử môi trường sạch & Demo Seeder Idempotent (Cô lập hoàn toàn)
+```bash
+./scripts/verify-docker-portability.sh
+```
+
+### Tài liệu Phát hành, Bảo mật, CI/CD & Cloud Deployment (`v1.0.1`)
+- **Quick Start:** [`QUICK_START.md`](QUICK_START.md) | **Phiên bản:** [`VERSION`](VERSION) & [`CHANGELOG.md`](CHANGELOG.md)
+- **Hướng dẫn Deploy Cloud Miễn phí (Oracle Cloud / Cloudflare Tunnel):** [`docs/deployment/FREE_CLOUD_DEPLOYMENT_GUIDE.md`](docs/deployment/FREE_CLOUD_DEPLOYMENT_GUIDE.md)
+- **Production & Cloud Demo Compose:** [`docker-compose.prod.yml`](docker-compose.prod.yml), [`docker-compose.cloud-demo.yml`](docker-compose.cloud-demo.yml) & [`docs/deployment/VPS_DEPLOYMENT_GUIDE.md`](docs/deployment/VPS_DEPLOYMENT_GUIDE.md)
+- **Báo cáo Bảo mật Trivy (Trước/Sau `v1.0.1`) & SBOM:** [`docs/deployment/SECURITY_REPORT.md`](docs/deployment/SECURITY_REPORT.md)
+- **Báo cáo Docker hóa & Tối ưu Image:** [`docs/deployment/DOCKERIZATION_REPORT.md`](docs/deployment/DOCKERIZATION_REPORT.md)
+- **Hướng dẫn Phát hành & Phân phối:** [`docs/deployment/RELEASE_GUIDE.md`](docs/deployment/RELEASE_GUIDE.md)
+- **Báo cáo Kiểm thử Môi trường sạch & Regression:** [`docs/deployment/PORTABILITY_TEST_REPORT.md`](docs/deployment/PORTABILITY_TEST_REPORT.md)
+- **Hướng dẫn CI/CD GitHub Actions & GHCR:** [`docs/deployment/CI_CD_GUIDE.md`](docs/deployment/CI_CD_GUIDE.md)
 
 ---
 

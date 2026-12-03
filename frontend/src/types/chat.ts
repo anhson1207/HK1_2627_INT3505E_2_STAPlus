@@ -8,9 +8,12 @@ export type MessageType = "TEXT" | "IMAGE" | "VIDEO" | "FILE" | "SYSTEM";
 export interface ChatUser {
     id: number;
     username: string;
+    fullName?: string | null;
     email: string;
     role: UserRole;
     status: string;
+    department?: string | null;
+    avatarUrl?: string | null;
 }
 
 export interface ChatParticipant {

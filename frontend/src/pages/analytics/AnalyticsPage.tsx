@@ -3,6 +3,7 @@ import { Alert, Button, Skeleton } from "@mui/material";
 import { useEffect, useState } from "react";
 
 import AnalyticsFilter from "../../components/analytics/AnalyticsFilter";
+import AiForecastSection from "../../components/ai/AiForecastSection";
 import ConversionFunnel from "../../components/analytics/ConversionFunnel";
 import CustomerGrowthChart from "../../components/analytics/CustomerGrowthChart";
 import LeadSourceChart from "../../components/dashboard/LeadSourceChart";
@@ -60,6 +61,7 @@ export default function AnalyticsPage() {
         <div className="crm-widget-grid">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="crm-widget--half" variant="rounded" height={340} />)}</div>
       ) : (
         <div className="crm-widget-grid">
+          <AiForecastSection />
           <RevenueChart data={revenue} />
           <PipelineChart data={pipeline} />
           <LeadSourceChart data={leadSources} />

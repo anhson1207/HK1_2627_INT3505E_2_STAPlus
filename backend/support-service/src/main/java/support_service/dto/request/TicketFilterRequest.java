@@ -11,6 +11,7 @@ public class TicketFilterRequest {
     private String status;
     private Long salesId;
     private Long supportId;
+    private Boolean unassigned;
     private LocalDateTime createdAfter;
     private LocalDateTime createdBefore;
     private String order = "desc";
@@ -83,6 +84,14 @@ public class TicketFilterRequest {
 
     public void setSupportId(Long supportId) {
         this.supportId = supportId;
+    }
+
+    public Boolean getUnassigned() {
+        return unassigned;
+    }
+
+    public void setUnassigned(Boolean unassigned) {
+        this.unassigned = unassigned;
     }
 
     public LocalDateTime getCreatedAfter() {

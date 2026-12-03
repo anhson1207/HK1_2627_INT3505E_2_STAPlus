@@ -4,14 +4,16 @@
   "version": "0.0.0",
   "type": "module",
   "engines": {
-    "node": ">=20.12.0"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "test:auth": "playwright test",
-    "preview": "vite preview"
+    "test:auth": "playwright test tests/auth.spec.ts",
+    "preview": "vite preview",
+    "test:integration": "playwright test tests/fe1_integration.spec.ts tests/chat.spec.ts tests/chat_e2e_full.spec.ts tests/chat_phase5_e2e.spec.ts tests/chat_phase6_e2e.spec.ts",
+    "test:ui": "playwright test tests/auth.spec.ts tests/chat_state.spec.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

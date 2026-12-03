@@ -1,8 +1,13 @@
-import axios, { type AxiosInstance } from "axios";
+import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
 
 interface ApiAuthHandlers {
     getToken: () => string | null;
+    onRefreshToken?: () => Promise<string | null>;
     onUnauthorized: () => void;
+}
+
+interface RetryableRequestConfig extends InternalAxiosRequestConfig {
+    _retry?: boolean;
 }
 
 export class ApiError extends Error {
@@ -14,7 +19,7 @@ export class ApiError extends Error {
     }
 }
 
-export const hasConfiguredApi = Boolean(import.meta.env.VITE_API_BASE_URL);
+export const hasConfiguredApi = import.meta.env.VITE_API_BASE_URL !== undefined;
 let authHandlers: ApiAuthHandlers | null = null;
 
 export function configureApiAuth(handlers: ApiAuthHandlers) {
@@ -22,14 +27,26 @@ export function configureApiAuth(handlers: ApiAuthHandlers) {
 }
 
 function configureErrors(client: AxiosInstance, protectedRequests: boolean) {
-    client.interceptors.response.use((response) => response, (error: unknown) => {
+    client.interceptors.response.use((response) => response, async (error: unknown) => {
         if (!axios.isAxiosError(error)) return Promise.reject(error);
         const status = error.response?.status ?? 0;
-        const sentToken = error.config?.headers.get("Authorization");
+        const originalConfig = error.config as RetryableRequestConfig | undefined;
+        const sentToken = originalConfig?.headers.get("Authorization");
         const currentToken = authHandlers?.getToken();
-        // No refresh endpoint exists. Ignore late 401s from an older session.
-        if (protectedRequests && status === 401 && currentToken && sentToken === `Bearer ${currentToken}`) {
-            authHandlers?.onUnauthorized();
+        // Attempt transparent token refresh once before logging out on 401.
+        if (protectedRequests && status === 401 && originalConfig && !originalConfig._retry && currentToken && sentToken === `Bearer ${currentToken}`) {
+            originalConfig._retry = true;
+            if (authHandlers?.onRefreshToken) {
+                const refreshed = await authHandlers.onRefreshToken();
+                if (refreshed) {
+                    originalConfig.headers.set("Authorization", `Bearer ${refreshed}`);
+                    return client.request(originalConfig);
+                }
+            }
+            // Only log out if the session token hasn't already changed since this request started.
+            if (authHandlers?.getToken() === currentToken) {
+                authHandlers?.onUnauthorized();
+            }
         }
         const body: unknown = error.response?.data;
         const serverMessage = typeof body === "object" && body !== null
@@ -75,14 +92,13 @@ const PUBLIC_AUTH_PATHS = [
     "/api/v1/invitations/",
 ];
 
-// Auth goes directly to auth-service until the gateway implements Auth routing.
+// Auth routes through API Gateway (or same-origin Nginx proxy when VITE_AUTH_API_BASE_URL is empty).
 // Public login/register requests must not carry a stale Authorization header.
 export const authApi = axios.create({
-    baseURL: import.meta.env.VITE_AUTH_API_BASE_URL,
+    baseURL: import.meta.env.VITE_AUTH_API_BASE_URL ?? "",
     timeout: 25000,
 });
 authApi.interceptors.request.use((config) => {
-    if (!config.baseURL) throw new ApiError("Chưa cấu hình VITE_AUTH_API_BASE_URL cho Auth Service.", 0);
     const url = config.url ?? "";
     const isPublicAuth = PUBLIC_AUTH_PATHS.some((path) => url.startsWith(path));
     if (!isPublicAuth) {

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 
 import { Alert, Button, CircularProgress, MenuItem, TextField } from "@mui/material";
@@ -6,7 +7,7 @@ import { leadSchema, type LeadFormData } from "../../utils/leadSchema";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LEAD_SOURCE_OPTIONS, LEAD_STATUS_OPTIONS } from "../../utils/constants";
-import { SALES_REPRESENTATIVES } from "../../services/leadService";
+import { leadService, type SalesRepresentativeOption } from "../../services/leadService";
 import { useAuthStore } from "../../stores/authStore";
 
 interface LeadFormProps {
@@ -26,6 +27,18 @@ export default function LeadForm({
 }: LeadFormProps) {
     const user = useAuthStore((state) => state.user);
     const isSales = user?.role === "SALES";
+    const [salesReps, setSalesReps] = useState<SalesRepresentativeOption[]>([]);
+
+    useEffect(() => {
+        if (isSales) return;
+        let active = true;
+        void leadService.getSalesRepresentatives().then((list) => {
+            if (active) setSalesReps(list);
+        });
+        return () => {
+            active = false;
+        };
+    }, [isSales]);
 
     const {
         control,
@@ -42,6 +55,7 @@ export default function LeadForm({
             source: initialData?.source ?? "WEBSITE",
             status: initialData?.status ?? "NEW",
             ownerName: initialData?.ownerName ?? (isSales ? user?.fullName ?? "" : ""),
+            notes: initialData?.notes ?? "",
         },
     });
 
@@ -148,8 +162,11 @@ export default function LeadForm({
                                 <MenuItem value="">
                                     <em>Chưa phân công (Tự động phân bổ)</em>
                                 </MenuItem>
-                                {Object.entries(SALES_REPRESENTATIVES).map(([id, sales]) => (
-                                    <MenuItem key={id} value={sales.name}>
+                                {field.value && !salesReps.some((s) => s.name === field.value) && (
+                                    <MenuItem value={field.value}>{field.value}</MenuItem>
+                                )}
+                                {salesReps.map((sales) => (
+                                    <MenuItem key={sales.id} value={sales.name}>
                                         {sales.name} ({sales.email})
                                     </MenuItem>
                                 ))}
@@ -207,6 +224,25 @@ export default function LeadForm({
                                 </MenuItem>
                             ))}
                         </TextField>
+                    )}
+                />
+
+                <Controller
+                    name="notes"
+                    control={control}
+                    render={({ field }) => (
+                        <TextField
+                            {...field}
+                            label="Ghi chú / Nhu cầu & Ngân sách"
+                            placeholder="Ví dụ: Nhu cầu mua 20 laptop văn phòng, ngân sách dự kiến 400 triệu..."
+                            multiline
+                            minRows={3}
+                            fullWidth
+                            className="crm-field--full"
+                            disabled={isSubmitting}
+                            error={!!errors.notes}
+                            helperText={errors.notes?.message}
+                        />
                     )}
                 />
             </div>

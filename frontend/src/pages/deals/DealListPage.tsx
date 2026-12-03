@@ -330,43 +330,37 @@ export default function DealListPage() {
                             <thead>
                                 <tr className="border-b border-(--crm-border) bg-(--crm-surface-subtle)">
                                     <th
-                                        style={{ width: "22%" }}
+                                        style={{ width: "25%" }}
                                         className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)"
                                     >
                                         Tên Deal
                                     </th>
                                     <th
-                                        style={{ width: "20%" }}
+                                        style={{ width: "22%" }}
                                         className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)"
                                     >
                                         Khách hàng
                                     </th>
                                     <th
-                                        style={{ width: "14%" }}
+                                        style={{ width: "15%" }}
                                         className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)"
                                     >
                                         Giá trị
                                     </th>
                                     <th
-                                        style={{ width: "13%" }}
+                                        style={{ width: "14%" }}
                                         className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)"
                                     >
                                         Giai đoạn
                                     </th>
                                     <th
-                                        style={{ width: "9%" }}
-                                        className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)"
-                                    >
-                                        Xác suất
-                                    </th>
-                                    <th
-                                        style={{ width: "11%" }}
+                                        style={{ width: "12%" }}
                                         className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)"
                                     >
                                         Ngày dự kiến đóng
                                     </th>
                                     <th
-                                        style={{ width: "11%" }}
+                                        style={{ width: "12%" }}
                                         className="px-5 py-3.5 text-center text-xs font-semibold text-(--crm-text-secondary)"
                                     >
                                         Người phụ trách
@@ -431,9 +425,6 @@ export default function DealListPage() {
                                                 <DealStageBadge
                                                     stage={deal.stage}
                                                 />
-                                            </td>
-                                            <td className="whitespace-nowrap px-5 py-4 text-center text-sm text-(--crm-text-secondary)">
-                                                {deal.probability}%
                                             </td>
                                             <td className="whitespace-nowrap px-5 py-4 text-center text-sm text-(--crm-text-secondary)">
                                                 {formattedCloseDate}

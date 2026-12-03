@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
     Clock,
@@ -19,7 +19,7 @@ import type { JoinStatusResponse } from "../../types/auth";
 export default function PendingApprovalPage() {
     const navigate = useNavigate();
     const { user, isAuthenticated, logout, refreshUser } = useAuthStore();
-    const [isChecking, setIsChecking] = useState(false);
+    const [isChecking, setIsChecking] = useState(true);
     const [joinStatus, setJoinStatus] = useState<JoinStatusResponse | null>(null);
     const [message, setMessage] = useState<string | null>(null);
 
@@ -32,40 +32,31 @@ export default function PendingApprovalPage() {
         }
     }, [isAuthenticated, user, navigate]);
 
-    const checkStatus = async () => {
-        setIsChecking(true);
-        setMessage(null);
-        try {
-            const res = await joinRequestService.getMyJoinStatus();
+    const checkStatus = useCallback(() => {
+        return joinRequestService.getMyJoinStatus().then(async (res) => {
             setJoinStatus(res);
-
             if (res.userStatus === "ACTIVE" || res.status === "APPROVED") {
                 await refreshUser();
                 navigate("/dashboard", { replace: true });
                 return;
             }
-
-            if (res.status === "REJECTED" || res.userStatus === "REJECTED") {
-                setMessage("Yêu cầu tham gia của bạn đã bị từ chối bởi Quản trị viên.");
-            } else {
-                setMessage("Tài khoản vẫn đang trong hàng đợi phê duyệt.");
-            }
-        } catch {
+            setMessage(res.status === "REJECTED" || res.userStatus === "REJECTED"
+                ? "Yêu cầu tham gia của bạn đã bị từ chối bởi Quản trị viên."
+                : "Tài khoản vẫn đang trong hàng đợi phê duyệt.");
+        }).catch(async () => {
             const updated = await refreshUser();
-            if (updated?.status === "ACTIVE" && updated?.role && updated.role !== "UNASSIGNED") {
+            if (updated?.status === "ACTIVE" && updated.role !== "UNASSIGNED") {
                 navigate("/dashboard", { replace: true });
             } else {
                 setMessage("Chưa có cập nhật mới từ Quản trị viên.");
             }
-        } finally {
-            setIsChecking(false);
-        }
-    };
+        }).finally(() => setIsChecking(false));
+    }, [refreshUser, navigate]);
 
     // Auto check status on mount
     useEffect(() => {
         void checkStatus();
-    }, []);
+    }, [checkStatus]);
 
     const isRejected =
         joinStatus?.status === "REJECTED" ||

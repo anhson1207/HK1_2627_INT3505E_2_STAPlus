@@ -271,7 +271,11 @@ public class LeadServiceImpl implements LeadService {
             Map<String, Object> dealPayload = new HashMap<>();
             dealPayload.put("dealName", dealName);
             dealPayload.put("amount", request.dealAmount() != null ? request.dealAmount() : 0.0);
-            dealPayload.put("stage", hasText(request.dealStage()) ? request.dealStage() : "PROSPECT");
+            String normalizedStage = hasText(request.dealStage()) ? request.dealStage().trim().toUpperCase() : "NEW";
+            if ("PROSPECT".equals(normalizedStage) || "OPEN".equals(normalizedStage)) {
+                normalizedStage = "NEW";
+            }
+            dealPayload.put("stage", normalizedStage);
             dealPayload.put("customerId", customerId);
             dealPayload.put("salesId", targetUserId != null ? targetUserId : 1L);
             dealPayload.put("description", "Chuyển đổi từ Lead #" + lead.getId() + " - " + lead.getFullName());

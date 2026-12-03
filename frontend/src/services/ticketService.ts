@@ -1,12 +1,27 @@
 import { isAxiosError } from "axios";
 import api from "./api";
+import { chatService } from "./chatService";
 import { customerService } from "./customerService";
+import { userService } from "./userService";
+import { useAuthStore } from "../stores/authStore";
 import type {
     Ticket,
     TicketPayload,
     TicketPriority,
     TicketStatus,
 } from "../types/ticket";
+
+export interface SupportAgentOption {
+    id: number;
+    name: string;
+    email: string;
+    department?: string;
+}
+
+export interface AutoAssignTicketsResponse {
+    assignedCount: number;
+    tickets: Ticket[];
+}
 
 export interface TicketListResponse {
     content: Ticket[];
@@ -55,8 +70,11 @@ export interface BackendTicketListResponse {
 
 // Cache customer names to avoid redundant fetches
 const customerNameCache = new Map<number, string>();
-const getTicketsUrl = (path = "") =>
-    `${(api.defaults.baseURL || "http://localhost:8080").replace(/\/api\/v1\/?$/, "")}/tickets${path}`;
+const getTicketsUrl = (path = "") => {
+    const base = (api.defaults.baseURL || "http://localhost:8080").replace(/\/api\/v1\/?$/, "");
+    const resolvedBase = base || (typeof window !== "undefined" ? window.location.origin : "");
+    return `${resolvedBase}/tickets${path}`;
+};
 
 
 async function ensureCustomerNamesLoaded(salesIds: number[]) {
@@ -94,6 +112,7 @@ export function mapTicketFromApi(data: BackendTicket, customerName?: string): Ti
         customerName: name,
         priority: data.priority,
         status: data.status,
+        supportId: data.supportId ?? null,
         assignedTo:
             data.assignedTo?.trim() ||
             (data.supportId ? `Support #${data.supportId}` : undefined),
@@ -105,11 +124,6 @@ export function mapTicketFromApi(data: BackendTicket, customerName?: string): Ti
 
 // Frontend -> Backend mapper
 export function mapTicketToApi(data: TicketPayload): BackendTicketPayload {
-    const parsedSupportId =
-        data.assignedTo && !Number.isNaN(Number(data.assignedTo.replace(/\D/g, "")))
-            ? Number(data.assignedTo.replace(/\D/g, ""))
-            : undefined;
-
     return {
         subject: data.subject,
         description: data.description,
@@ -117,7 +131,7 @@ export function mapTicketToApi(data: TicketPayload): BackendTicketPayload {
         status: data.status,
         customerId: data.customerId,
         salesId: data.customerId,
-        supportId: parsedSupportId && parsedSupportId > 0 ? parsedSupportId : undefined,
+        supportId: data.supportId && data.supportId > 0 ? data.supportId : null,
         assignedTo: data.assignedTo?.trim() || undefined,
     };
 }
@@ -138,6 +152,7 @@ export const ticketService = {
         search = "",
         status: TicketStatus | "" = "",
         priority: TicketPriority | "" = "",
+        assigneeFilter: number | "UNASSIGNED" | "" = "",
     ): Promise<TicketListResponse> => {
         const response = await api.get<BackendTicketListResponse>(getTicketsUrl(), {
             params: {
@@ -145,6 +160,8 @@ export const ticketService = {
                 pgSize: size,
                 status: status || undefined,
                 priority: priority || undefined,
+                unassigned: assigneeFilter === "UNASSIGNED" ? true : undefined,
+                supportId: typeof assigneeFilter === "number" && assigneeFilter > 0 ? assigneeFilter : undefined,
                 order: "desc",
                 sortedBy: "createdAt",
             },
@@ -250,14 +267,52 @@ export const ticketService = {
     },
 
     // PATCH /tickets/{id}/assign
-    assignTicket: async (id: number, assignedTo: string): Promise<Ticket> => {
-        const trimmed = assignedTo.trim();
-        const numeric = Number(trimmed.replace(/\D/g, ""));
-        const supportId = numeric > 0 ? numeric : 1;
+    assignTicket: async (id: number, supportId: number | null, assignedTo: string): Promise<Ticket> => {
         const response = await api.patch<BackendTicket>(getTicketsUrl(`/${id}/assign`), {
-            supportId,
-            assignedTo: trimmed,
+            supportId: supportId && supportId > 0 ? supportId : null,
+            assignedTo: assignedTo.trim(),
         });
         return mapTicketFromApi(response.data);
+    },
+
+    // POST /tickets/auto-assign
+    autoAssignTickets: async (agents: { id: number; name: string }[]): Promise<AutoAssignTicketsResponse> => {
+        const response = await api.post<{ assignedCount: number; tickets?: BackendTicket[] }>(
+            getTicketsUrl("/auto-assign"),
+            { agents },
+        );
+        const rawTickets = Array.isArray(response.data.tickets) ? response.data.tickets : [];
+        return {
+            assignedCount: response.data.assignedCount ?? rawTickets.length,
+            tickets: rawTickets.map((t) => mapTicketFromApi(t)),
+        };
+    },
+
+    // Active SUPPORT staff from auth-service (ADMIN) or chat colleague directory (SALES/MANAGER)
+    getSupportAgents: async (): Promise<SupportAgentOption[]> => {
+        const currentRole = useAuthStore.getState().user?.role;
+        if (currentRole === "ADMIN") {
+            const users = await userService.getUsers();
+            return users
+                .filter((u) => u.role === "SUPPORT" && u.status === "ACTIVE")
+                .sort((a, b) => a.id - b.id)
+                .map((u) => ({
+                    id: u.id,
+                    name: u.fullName,
+                    email: u.email,
+                    department: u.department,
+                }));
+        }
+
+        const colleagues = await chatService.searchUsers("");
+        return colleagues
+            .filter((u) => u.role === "SUPPORT")
+            .sort((a, b) => a.id - b.id)
+            .map((u) => ({
+                id: u.id,
+                name: u.fullName?.trim() || u.username || u.email,
+                email: u.email,
+                department: u.department ?? undefined,
+            }));
     },
 };

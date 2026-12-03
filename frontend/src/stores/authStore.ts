@@ -9,21 +9,25 @@ import { notifyChatOfflineWithToken } from "../utils/chatUtils";
 interface AuthState {
     user: AuthUser | null;
     token: string | null;
+    refreshToken: string | null;
     isAuthenticated: boolean;
     isLoading: boolean;
     login: (data: LoginRequest) => Promise<void>;
     logout: () => void;
     updateUser: (partial: Partial<AuthUser>) => void;
     refreshUser: () => Promise<AuthUser | null>;
+    refreshAccessToken: () => Promise<string | null>;
 }
 
-const EMPTY_SESSION = { user: null, token: null, isAuthenticated: false };
+const EMPTY_SESSION = { user: null, token: null, refreshToken: null, isAuthenticated: false };
 const restored = readAuthSession();
 let sessionRevision = 0;
+let refreshPromise: Promise<string | null> | null = null;
 
 export const useAuthStore = create<AuthState>((set, get) => ({
     user: restored?.user ?? null,
     token: restored?.token ?? null,
+    refreshToken: restored?.refreshToken ?? null,
     isAuthenticated: Boolean(restored),
     isLoading: false,
 
@@ -36,6 +40,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             // A logout during an in-flight login must not restore the session.
             if (revision !== sessionRevision) throw new Error("Yêu cầu đăng nhập đã bị hủy.");
             const token = loginRes.token;
+            const refreshToken = loginRes.refreshToken ?? null;
             const user: AuthUser = {
                 id: loginRes.userId,
                 username: loginRes.username,
@@ -46,8 +51,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 isOwner: loginRes.isOwner,
                 companyName: loginRes.companyName,
             };
-            saveAuthSession({ token, user });
-            set({ token, user, isAuthenticated: true });
+            saveAuthSession({ token, ...(refreshToken ? { refreshToken } : {}), user });
+            set({ token, refreshToken, user, isAuthenticated: true });
 
             // Enrich with full profile in background
             try {
@@ -64,7 +69,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                         status: me.status ?? user.status,
                         role: me.role ?? user.role,
                     };
-                    saveAuthSession({ token, user: fullUser });
+                    saveAuthSession({ token, ...(refreshToken ? { refreshToken } : {}), user: fullUser });
                     set({ user: fullUser });
                 }
             } catch {
@@ -75,8 +80,33 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
     },
 
+    refreshAccessToken: async () => {
+        if (refreshPromise) return refreshPromise;
+        const currentRefreshToken = get().refreshToken;
+        const currentUser = get().user;
+        if (!currentRefreshToken || !currentUser) return null;
+        const revision = sessionRevision;
+
+        refreshPromise = (async () => {
+            try {
+                const newToken = await authService.refreshAccessToken(currentRefreshToken);
+                if (revision !== sessionRevision) return null;
+                saveAuthSession({ token: newToken, refreshToken: currentRefreshToken, user: currentUser });
+                set({ token: newToken });
+                return newToken;
+            } catch {
+                return null;
+            } finally {
+                refreshPromise = null;
+            }
+        })();
+
+        return refreshPromise;
+    },
+
     refreshUser: async () => {
         const token = get().token;
+        const refreshToken = get().refreshToken;
         if (!token) return null;
         try {
             const me = await authService.getMe();
@@ -93,7 +123,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
                 status: me.status,
                 isOwner: me.isOwner,
             };
-            saveAuthSession({ token, user: updated });
+            saveAuthSession({ token, ...(refreshToken ? { refreshToken } : {}), user: updated });
             set({ user: updated });
             return updated;
         } catch {
@@ -105,6 +135,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         const currentToken = get().token;
         notifyChatOfflineWithToken(currentToken);
         sessionRevision += 1;
+        refreshPromise = null;
         removeAuthSession();
         // Also clear client-side chat socket session via store reset & unsubscribe
         set({ ...EMPTY_SESSION, isLoading: false });
@@ -115,8 +146,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (!currentUser) return;
         const updated = { ...currentUser, ...partial };
         const token = get().token;
+        const refreshToken = get().refreshToken;
         if (token) {
-            saveAuthSession({ token, user: updated });
+            saveAuthSession({ token, ...(refreshToken ? { refreshToken } : {}), user: updated });
         }
         set({ user: updated });
     },
@@ -124,5 +156,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
 configureApiAuth({
     getToken: () => useAuthStore.getState().token,
+    onRefreshToken: () => useAuthStore.getState().refreshAccessToken(),
     onUnauthorized: () => useAuthStore.getState().logout(),
 });

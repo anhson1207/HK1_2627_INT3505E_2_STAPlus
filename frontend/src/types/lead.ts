@@ -24,6 +24,7 @@ export interface Lead {
     company?: string;
     source: LeadSource;
     status: LeadStatus;
+    notes?: string;
     ownerId?: number;
     ownerName?: string;
     createdAt: string;

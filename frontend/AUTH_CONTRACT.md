@@ -1,226 +1,67 @@
-# Authentication integration — FE1
+# Authentication contract
 
-## Git / scope
+The application supports one company per deployment. Company setup is a one-time
+operation; employees join that company with an invitation and require approval.
+Separate companies must use separate databases, service deployments and JWT/internal
+keys. This deployment does not provide shared-database multi-tenancy.
 
-- Main synced and merged into FE1 at `9956ef1` (fast-forward, no conflicts).
-- Pre-sync changes were stashed and restored. No backend source was changed.
-- Auth requirements were revised on 2026-10-07: call auth-service directly, remove
-  unsupported Auth features and support ADMIN / SALES / MANAGER only.
-- **User-confirmed exception:** implement username/password login now, explicitly
-  waiting for backend to change. This is NOT end-to-end compatible with backend
-  login in commit `9956ef1`, which still accepts email/password.
+## Requests
 
-## Contract: source versus requested frontend
+`VITE_AUTH_API_BASE_URL` is the Auth origin (development: `http://localhost:8081`),
+without a path suffix. All endpoints below use `/api/v1`.
 
-Source paths under `backend/auth-service/src/main/java/auth_service/`:
-`controller/AuthController.java`, `dto/request/*`, `dto/response/AuthResponse.java`,
-`service/impl/AuthServiceImpl.java`, `exception/GlobalExceptionHandler.java`,
-`entity/Role.java`, `config/SecurityConfig.java`, `jwt/JwtService.java` and
-`jwt/JwtFilter.java`.
-
-| Operation | Current backend | Frontend request |
+| Operation | Endpoint | Payload |
 | --- | --- | --- |
-| Register | POST /api/auth/register; username, email, password | Same, no confirmPassword or role |
-| Login | POST /api/auth/login; **email**, password; findByEmail | **username**, password, per explicit user decision |
+| Login | POST `/auth/login` | `email` (email or username), `password` |
+| Register employee | POST `/auth/register/employee` | `fullName`, `email`, `password`, `confirmPassword`, `invitationCode` |
+| Initialize company | POST `/setup/initialize` | Company and owner fields; recovery `bootstrapToken` when existing users are present |
+| Invitation validation | GET `/invitations/validate?code=...` | No body |
+| Profile | GET `/auth/me` | Bearer access token |
+| Forgot password | POST `/auth/forgot-password` | `email` |
+| Reset password | POST `/auth/reset-password` | `email`, `token` (OTP), `newPassword` |
+| Preferences | GET/PUT `/auth/preferences` | Bearer access token; preference fields for PUT |
 
-Register returns HTTP 200:
-`{ token: null, username, role: "SALES", message: "Register successful" }`.
-It hashes passwords with BCrypt, defaults role to SALES and does not authenticate
-or send email. Required fields are non-blank; email has @Email validation.
-No password-length/complexity rule exists in the DTO.
+Login returns an `accessToken`, `username`, `role`, `status` and optional profile
+metadata. The frontend validates the token and supported role before creating a
+session and fetches `/auth/me` to enrich the profile. Invalid responses and network
+errors cannot create a demo session. Passwords and reset tokens are never written
+to browser storage by these services. Public registration does not authenticate.
 
-Login returns HTTP 200:
-`{ token: string, username: string, role: "ADMIN" | "SALES" | "MANAGER", message: string }`.
-No user ID, user email, verification status or additional token fields are returned.
-The frontend validates these actual response fields; it does not fabricate user data.
+New passwords must be 8–100 characters, include uppercase, lowercase, a number and
+a special character, and contain no whitespace. Both frontend schemas and backend
+DTO validation enforce the policy.
 
-Current error body: `{ message, status, timestamp }`, no error code:
+## Session and authorization
 
-- Register duplicate email: 400, `Email already exists`.
-- Login unknown email: 404, `User not found`.
-- Login wrong password: 401, `Invalid password`.
-- DTO validation uses default Spring handling.
+The current session is stored under `crm-soa.auth.backend.v1`. Logout clears the
+session and pending login results cannot restore a logged-out session. Protected
+API calls attach the current Bearer token; a 401 clears only the matching session,
+so a late response cannot invalidate a newer login.
 
-Frontend displays the server's non-empty message when present; otherwise it shows
-a generic status error or a network/timeout message.
+`VITE_API_BASE_URL` points at the gateway's `/api/v1` base. The gateway validates
+JWTs, strips client-supplied identity headers and injects verified identity. Business
+routes require an ACTIVE account; analytics requires ADMIN or MANAGER. Downstream
+service ports are internal infrastructure and must not be exposed publicly. Auth
+and chat also validate their own tokens/internal keys.
 
-## Configuration / actual requests
-
-`.env.development` contains `VITE_AUTH_API_BASE_URL=http://localhost:8081`,
-matching auth-service's application.properties. Override with an environment
-variable or `.env.development.local` for a different server.
-
-Only these Auth requests exist in runtime:
-
-- `POST ${VITE_AUTH_API_BASE_URL}/api/auth/register`
-- `POST ${VITE_AUTH_API_BASE_URL}/api/auth/login`
-
-Set the variable to the service **origin**, without the /api/auth suffix.
-Production must supply it in build environment or `.env.production.local`
-(see `.env.example`); Vite embeds the value at build time. Missing configuration
-produces a visible error and does not silently call the frontend origin.
-
-The existing `VITE_API_BASE_URL` still configures other CRM services independently.
-Their existing mock configuration has not been switched to real APIs.
-
-No Auth call goes through gateway port 8080. The gateway currently has only
-/health, with no Auth forwarding/security/CORS configuration. No route or proxy
-was invented in frontend or backend.
-
-## Session, routes and roles
-
-- Zustand holds `user: { username, role }`, `token`, `isAuthenticated`,
-  and submission loading state.
-- Login persists only `{ token, user: { username, role } }` under localStorage
-  key `crm-soa.auth.backend.v1`; never a password.
-- Reload synchronously restores those fields. Malformed data or unsupported
-  roles are rejected. Legacy `crm-soa.auth.v2` mock sessions are not restored.
-- Restoration is UI persistence, not server verification. There is no current-user
-  endpoint. LocalStorage is readable by same-origin JavaScript; production must
-  mitigate XSS and use HTTPS.
-- ProtectedRoute redirects unauthenticated users to /login. PublicOnlyRoute
-  does not unmount the form during submission, so errors stay visible.
-- Shared protected Axios requests add Bearer only when a token exists.
-  A matching-session 401 clears local Auth once, with no refresh/retry request.
-  A late 401 from an old token cannot clear a newer token's session.
-- Public register/login requests do not carry the old token.
-- Logout removes the session key, clears Zustand and navigates to /login.
-  There is no revoke API; server tokens are not invalidated by local logout.
-- One role type is shared across Auth and settings: ADMIN, SALES, MANAGER.
-  There is no SUPPORT alias or mapping.
-- UI permission policy in rolePermissions.ts: ADMIN retains all permissions;
-  SALES retains sales/customer modules; MANAGER has business modules including
-  tickets and analytics, but not administrative settings. This is a frontend
-  visibility policy, not a claim that the backend enforces these permissions.
-- Account/header display uses username, not invented fullName/email/ID.
-  Old profile-to-mock-user binding was removed. Demo settings users remain
-  separate from real authentication; unsupported-role mock seed rows were removed,
-  not reassigned. Old persisted demo rows with invalid roles are filtered out.
-
-## Removed unsupported functionality
-
-Removed mock Auth service/data and its imports; Google button/account chooser;
-verification/check-email pages; forgot/reset pages, links and schema;
-additional-token storage and renewal logic; unsupported role options.
-
-Also removed the profile editor that bound authenticated accounts to mock user
-IDs, and the settings page's fake password change / logout-all-sessions actions.
-No unsupported Auth buttons, placeholders, requests or service methods remain.
-Auth service has exactly `login` and `register`.
-Deleted tracked source can be recovered from Git.
-
-## Backend work still required
-
-1. **Username login:** update LoginRequest, service lookup and validation to the
-   agreed username/password contract. Define/enforce username uniqueness before
-   using it as a login identifier. Frontend does not fall back to email.
-2. **Local database:** starting the built auth-service fails with
-   `FATAL: role "postgres" does not exist`. Configure the local PostgreSQL
-   role/database/credentials; the frontend task has not changed the database.
-3. **CORS:** SecurityConfig has no CORS configuration. Allow the actual frontend
-   origin, methods and headers on auth-service before direct browser calls can
-   work. No browser bypass or dev proxy was added.
-4. **JWT validation:** generateToken uses email as subject, but isTokenValid
-   compares it to username; align generation and validation. JwtFilter currently
-   builds Authentication with no authorities and does not translate invalid/
-   expired JWT exceptions into a reliable 401.
-5. Gateway Auth forwarding can be implemented by the backend later; it is not
-   needed by the currently requested direct-service frontend configuration.
+Demo shortcuts are available only when both Vite development mode and
+`VITE_ENABLE_DEMO_SHORTCUTS=true` are enabled. They call the real Auth API and require
+real seeded accounts; they do not provide offline authentication.
 
 ## Verification
 
-Commands from frontend:
+From `frontend`:
 
 ```sh
-npm run build
+npm ci
 npm run lint
+npm run build
 npm run test:auth
 ```
 
-The browser tests require Google Chrome. Alternatively install Playwright's
-Chromium and run `PLAYWRIGHT_CHANNEL=chromium npm run test:auth`.
-The test runner starts its own Vite server on 127.0.0.1:4179 and uses isolated
-browser contexts. Auth responses are intercepted **only inside tests**; no test
-fixture is imported by production/development Auth code.
-
-| Check | Result / interpretation |
-| --- | --- |
-| Frontend build | PASS; existing >500 kB bundle warning |
-| Frontend lint | PASS |
-| Browser contract/UI suite | 21 PASS |
-| Register browser flow | PASS with intercepted backend-shaped response; exact DTO, validation, no duplicate submit, login redirect |
-| Username login browser flow | PASS with intercepted response for all three roles |
-| Reload / protected route / local logout | PASS; no extra Auth requests |
-| Errors / missing fields / unknown roles / malformed storage | PASS |
-| Bearer / 401 / late old-token 401 | PASS; no refresh/retry |
-| Mobile registration form | PASS: spacing and viewport fit |
-| Backend compile/package | PASS using sh mvnw -B -DskipTests package (not backend tests) |
-| Live Register / Login | BLOCKED: auth-service fails to start because of PostgreSQL configuration |
-| Live username login | Also BLOCKED by email-only backend contract |
-| Verify / Google / other unsupported APIs | Removed, not implemented or tested as success |
-
-These results do not claim live end-to-end integration. After backend fixes,
-repeat register → username login → reload → protected API → logout against the
-real service with browser Network tools, without response interception.
-
-## Changed-file inventory (paths relative to frontend)
-
-Modified:
-
-- `.gitignore`
-- `package-lock.json`
-- `package.json`
-- `src/components/layout/Header.tsx`
-- `src/components/layout/Sidebar.tsx`
-- `src/components/settings/UserForm.tsx`
-- `src/config/rolePermissions.ts`
-- `src/mocks/users.ts`
-- `src/pages/auth/LoginPage.tsx`
-- `src/pages/auth/RegisterPage.tsx`
-- `src/pages/dashboard/DashboardPage.tsx`
-- `src/pages/settings/ProfilePage.tsx`
-- `src/pages/settings/RoleManagementPage.tsx`
-- `src/pages/settings/SecuritySettingsPage.tsx`
-- `src/pages/settings/UserManagementPage.tsx`
-- `src/routes/AppRoutes.tsx`
-- `src/routes/ProtectedRoute.tsx`
-- `src/routes/PublicOnlyRoute.tsx`
-- `src/services/api.ts`
-- `src/services/authService.ts`
-- `src/services/userService.ts`
-- `src/stores/authStore.ts`
-- `src/types/auth.ts`
-- `src/types/user.ts`
-- `src/utils/loginSchema.ts`
-- `src/utils/registerSchema.ts`
-- `src/utils/settingsSchema.ts`
-
-Added:
-
-- `.env.development`
-- `.env.example`
-- `AUTH_CONTRACT.md`
-- `playwright.config.mjs`
-- `src/utils/authSession.ts`
-- `tests/auth.spec.ts`
-
-Deleted (recoverable from Git):
-
-- `src/components/auth/GoogleLoginButton.tsx`
-- `src/components/settings/ProfileForm.tsx`
-- `src/mocks/auth.ts`
-- `src/pages/auth/ForgotPasswordPage.tsx`
-- `src/pages/auth/ResetPasswordPage.tsx`
-- `src/pages/auth/VerifyEmailPendingPage.tsx`
-- `src/pages/auth/VerifyEmailSuccessPage.tsx`
-- `src/utils/resetPasswordSchema.ts`
-
-The dashboard change only replaces the removed role comparison with the shared
-permission check. Other CRM business logic and data services are unchanged.
-Settings changes remove Auth identity assumptions and obsolete role choices;
-they do not add backend user-management integration.
-
-Additional dependency check: npm audit reports two existing high-severity
-transitive vulnerabilities, in brace-expansion and source-map-js. Their affected
-versions were already present in the main lockfile; this Auth change did not
-upgrade unrelated dependencies. Review them separately before production.
+`test:auth` runs isolated browser and API-contract tests with intercepted responses.
+They cover current registration navigation, invitation links, login and role guards,
+failed/offline authentication, malformed responses, duplicate submit prevention,
+service error handling and mobile layouts. They do not prove full backend integration.
+The real integration tests require the CRM services, PostgreSQL and RabbitMQ and are
+run separately with `npm run test:integration` against a disposable database.

@@ -195,11 +195,11 @@ public class AuthServiceImpl implements AuthService {
                         : users.findByUsernameIgnoreCase(identifier)
                                 .or(() -> users.findByEmailIgnoreCase(identifier + "@crm.local")))
                 .orElseThrow(() ->
-                        new UserNotFoundException("User not found"));
+                        new UserNotFoundException("Tài khoản không tồn tại trong hệ thống."));
 
         if (!encoder.matches(r.getPassword(), u.getPassword())) {
             throw new InvalidPasswordException(
-                    "Invalid credentials"
+                    "Mật khẩu không đúng. Vui lòng kiểm tra lại."
             );
         }
 

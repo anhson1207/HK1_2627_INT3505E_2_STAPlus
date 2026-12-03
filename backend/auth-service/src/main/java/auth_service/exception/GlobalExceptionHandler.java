@@ -8,6 +8,13 @@ import java.net.URI;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+ @ExceptionHandler({org.springframework.dao.DataIntegrityViolationException.class,
+         org.springframework.orm.ObjectOptimisticLockingFailureException.class})
+ ResponseEntity<ProblemDetail> conflict(RuntimeException e) {
+  return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_PROBLEM_JSON)
+          .body(pd(HttpStatus.CONFLICT, "Dữ liệu đã được cập nhật hoặc trùng lặp. Vui lòng tải lại và thử lại."));
+ }
+
 
  private ProblemDetail pd(HttpStatus s, String d) {
   ProblemDetail p = ProblemDetail.forStatusAndDetail(s, d);

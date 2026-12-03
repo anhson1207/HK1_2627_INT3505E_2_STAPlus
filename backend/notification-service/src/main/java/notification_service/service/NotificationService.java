@@ -64,7 +64,7 @@ public class NotificationService {
 
     public Notification createDiscountRequest(DiscountApprovalRequestedEvent event){
         Notification n = new Notification();
-        n.setUserId(event.getManagerId() != null ? event.getManagerId() : 1000L);
+        n.setUserId(event.getManagerId() != null ? event.getManagerId() : 1L);
         n.setType(NotificationType.DEAL);
         n.setTitle("Yêu cầu phê duyệt chiết khấu");
 
@@ -75,10 +75,7 @@ public class NotificationService {
                         + "\". Lý do: " + event.getReason()
         );
 
-        n.setTargetUrl(
-                "/deals/" + event.getDealId()
-                        + "/discount-requests/" + event.getApprovalId()
-        );
+        n.setTargetUrl("/deals/" + event.getDealId() + "#discount-approval");
 
         n.setRead(false);
         n.setCreatedAt(event.getCreatedAt() != null ? event.getCreatedAt() : LocalDateTime.now());
@@ -98,10 +95,7 @@ public class NotificationService {
                         + "\" đã được chấp thuận!"
         );
 
-        n.setTargetUrl(
-                "/deals/" + event.getDealId()
-                        + "/discount-requests/" + event.getApprovalId()
-        );
+        n.setTargetUrl("/deals/" + event.getDealId() + "#discount-approval");
 
         n.setRead(false);
         n.setCreatedAt(event.getDecidedAt() != null ? event.getDecidedAt() : LocalDateTime.now());

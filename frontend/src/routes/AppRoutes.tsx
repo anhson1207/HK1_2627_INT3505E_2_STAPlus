@@ -1,55 +1,57 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 
-import MainLayout from "../layouts/MainLayout";
-import LeadListPage from "../pages/leads/LeadListPage";
-import LeadCreatePage from "../pages/leads/LeadCreatePage";
-import LeadDetailPage from "../pages/leads/LeadDetailPage";
-import LeadEditPage from "../pages/leads/LeadEditPage";
-import CustomerListPage from "../pages/customers/CustomerListPage";
-import CustomerCreatePage from "../pages/customers/CustomerCreatePage";
-import CustomerDetailPage from "../pages/customers/CustomerDetailPage";
-import CustomerEditPage from "../pages/customers/CustomerEditPage";
-import LoginPage from "../pages/auth/LoginPage";
-import RegisterChoicePage from "../pages/auth/RegisterChoicePage";
 import ProtectedRoute from "./ProtectedRoute";
 import PublicOnlyRoute from "./PublicOnlyRoute";
 import RoleGuard from "../components/auth/RoleGuard";
 import { rolesWithPermission } from "../config/rolePermissions";
-import DealListPage from "../pages/deals/DealListPage";
-import DealCreatePage from "../pages/deals/DealCreatePage";
-import DealDetailPage from "../pages/deals/DealDetailPage";
-import DealEditPage from "../pages/deals/DealEditPage";
-import DealKanbanPage from "../pages/deals/DealKanbanPage";
-import TicketListPage from "../pages/tickets/TicketListPage";
-import TicketCreatePage from "../pages/tickets/TicketCreatePage";
-import TicketDetailPage from "../pages/tickets/TicketDetailPage";
-import TicketEditPage from "../pages/tickets/TicketEditPage";
-import DashboardPage from "../pages/dashboard/DashboardPage";
-import AnalyticsPage from "../pages/analytics/AnalyticsPage";
-import SupportDashboardPage from "../pages/support/SupportDashboardPage";
-import UserManagementPage from "../pages/settings/UserManagementPage";
-import AuditLogPage from "../pages/settings/AuditLogPage";
-import ForgotPasswordPage from "../pages/auth/ForgotPasswordPage";
-import ResetPasswordPage from "../pages/auth/ResetPasswordPage";
-import VerifyEmailPendingPage from '../pages/auth/VerifyEmailPendingPage';
-import VerifyEmailSuccessPage from '../pages/auth/VerifyEmailSuccessPage';
-import ProfilePage from "../pages/settings/ProfilePage";
-import SettingsPage from "../pages/settings/SettingsPage";
-import SecuritySettingsPage from "../pages/settings/SecuritySettingsPage";
-import NotificationSettingsPage from "../pages/settings/NotificationSettingsPage";
-import AppearanceSettingsPage from "../pages/settings/AppearanceSettingsPage";
-import GeneralSettingsPage from "../pages/settings/GeneralSettingsPage";
-import ChatPage from "../pages/chat/ChatPage";
-import NotificationPage from "../pages/notifications/NotificationPage";
-import CompanySetupPage from "../pages/auth/CompanySetupPage";
-import EmployeeJoinPage from "../pages/auth/EmployeeJoinPage";
-import PendingApprovalPage from "../pages/auth/PendingApprovalPage";
-import WelcomePage from "../pages/auth/WelcomePage";
-import ReminderListPage from "../pages/reminders/ReminderListPage";
-import ReminderCreatePage from "../pages/reminders/ReminderCreatePage";
-import ReminderEditPage from "../pages/reminders/ReminderEditPage";
-import CompanySettingsPage from "../pages/settings/CompanySettingsPage";
-import CompanyInvitationsPage from "../pages/settings/CompanyInvitationsPage";
+
+const MainLayout = lazy(() => import("../layouts/MainLayout"));
+const LeadListPage = lazy(() => import("../pages/leads/LeadListPage"));
+const LeadCreatePage = lazy(() => import("../pages/leads/LeadCreatePage"));
+const LeadDetailPage = lazy(() => import("../pages/leads/LeadDetailPage"));
+const LeadEditPage = lazy(() => import("../pages/leads/LeadEditPage"));
+const CustomerListPage = lazy(() => import("../pages/customers/CustomerListPage"));
+const CustomerCreatePage = lazy(() => import("../pages/customers/CustomerCreatePage"));
+const CustomerDetailPage = lazy(() => import("../pages/customers/CustomerDetailPage"));
+const CustomerEditPage = lazy(() => import("../pages/customers/CustomerEditPage"));
+const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
+const RegisterChoicePage = lazy(() => import("../pages/auth/RegisterChoicePage"));
+const DealListPage = lazy(() => import("../pages/deals/DealListPage"));
+const DealCreatePage = lazy(() => import("../pages/deals/DealCreatePage"));
+const DealDetailPage = lazy(() => import("../pages/deals/DealDetailPage"));
+const DealEditPage = lazy(() => import("../pages/deals/DealEditPage"));
+const DealKanbanPage = lazy(() => import("../pages/deals/DealKanbanPage"));
+const TicketListPage = lazy(() => import("../pages/tickets/TicketListPage"));
+const TicketCreatePage = lazy(() => import("../pages/tickets/TicketCreatePage"));
+const TicketDetailPage = lazy(() => import("../pages/tickets/TicketDetailPage"));
+const TicketEditPage = lazy(() => import("../pages/tickets/TicketEditPage"));
+const DashboardPage = lazy(() => import("../pages/dashboard/DashboardPage"));
+const AnalyticsPage = lazy(() => import("../pages/analytics/AnalyticsPage"));
+const SupportDashboardPage = lazy(() => import("../pages/support/SupportDashboardPage"));
+const UserManagementPage = lazy(() => import("../pages/settings/UserManagementPage"));
+const AuditLogPage = lazy(() => import("../pages/settings/AuditLogPage"));
+const ForgotPasswordPage = lazy(() => import("../pages/auth/ForgotPasswordPage"));
+const ResetPasswordPage = lazy(() => import("../pages/auth/ResetPasswordPage"));
+const VerifyEmailPendingPage = lazy(() => import("../pages/auth/VerifyEmailPendingPage"));
+const VerifyEmailSuccessPage = lazy(() => import("../pages/auth/VerifyEmailSuccessPage"));
+const ProfilePage = lazy(() => import("../pages/settings/ProfilePage"));
+const SettingsPage = lazy(() => import("../pages/settings/SettingsPage"));
+const SecuritySettingsPage = lazy(() => import("../pages/settings/SecuritySettingsPage"));
+const NotificationSettingsPage = lazy(() => import("../pages/settings/NotificationSettingsPage"));
+const AppearanceSettingsPage = lazy(() => import("../pages/settings/AppearanceSettingsPage"));
+const GeneralSettingsPage = lazy(() => import("../pages/settings/GeneralSettingsPage"));
+const ChatPage = lazy(() => import("../pages/chat/ChatPage"));
+const NotificationPage = lazy(() => import("../pages/notifications/NotificationPage"));
+const CompanySetupPage = lazy(() => import("../pages/auth/CompanySetupPage"));
+const EmployeeJoinPage = lazy(() => import("../pages/auth/EmployeeJoinPage"));
+const PendingApprovalPage = lazy(() => import("../pages/auth/PendingApprovalPage"));
+const WelcomePage = lazy(() => import("../pages/auth/WelcomePage"));
+const ReminderListPage = lazy(() => import("../pages/reminders/ReminderListPage"));
+const ReminderCreatePage = lazy(() => import("../pages/reminders/ReminderCreatePage"));
+const ReminderEditPage = lazy(() => import("../pages/reminders/ReminderEditPage"));
+const CompanySettingsPage = lazy(() => import("../pages/settings/CompanySettingsPage"));
+const CompanyInvitationsPage = lazy(() => import("../pages/settings/CompanyInvitationsPage"));
 
 function LegacyJoinRedirect() {
     const { search } = useLocation();
@@ -58,6 +60,7 @@ function LegacyJoinRedirect() {
 
 export default function AppRoutes() {
     return (
+        <Suspense fallback={<div role="status" className="p-6">Đang tải…</div>}>
         <Routes>
                 
                 <Route element={<PublicOnlyRoute />}>
@@ -133,13 +136,17 @@ export default function AppRoutes() {
                             <Route path="/deals/new" element={<DealCreatePage />} />
                             <Route path="/deals/kanban" element={<DealKanbanPage />} />
                             <Route path="/deals/:id" element={<DealDetailPage />} />
+                            <Route path="/deals/:id/discount-requests/:approvalId" element={<DealDetailPage />} />
                             <Route path="/deals/:id/edit" element={<DealEditPage />} />
+                        </Route>
+
+                        <Route element={<RoleGuard allowedRoles={[...rolesWithPermission("tickets"), "SALES"]} fallback={<Navigate to="/dashboard" replace />}><Outlet /></RoleGuard>}>
+                            <Route path="/tickets/new" element={<TicketCreatePage />} />
                         </Route>
 
                         <Route element={<RoleGuard allowedRoles={rolesWithPermission("tickets")} fallback={<Navigate to="/dashboard" replace />}><Outlet /></RoleGuard>}>
                             <Route path="/support" element={<SupportDashboardPage />} />
                             <Route path="/tickets" element={<TicketListPage />} />
-                            <Route path="/tickets/new" element={<TicketCreatePage />} />
                             <Route path="/tickets/:id" element={<TicketDetailPage />} />
                             <Route path="/tickets/:id/edit" element={<TicketEditPage />} />
                         </Route>
@@ -151,5 +158,6 @@ export default function AppRoutes() {
                     element={<Navigate to="/" replace />}
                 />
             </Routes>
+        </Suspense>
     );
 }

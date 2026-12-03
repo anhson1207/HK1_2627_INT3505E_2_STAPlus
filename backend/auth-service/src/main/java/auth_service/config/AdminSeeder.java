@@ -5,12 +5,14 @@ import auth_service.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
 @Component
+@Order(2)
 @RequiredArgsConstructor
 public class AdminSeeder implements CommandLineRunner {
 
@@ -49,7 +51,9 @@ public class AdminSeeder implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        seedAccount(username, email, password, null, null, Role.ADMIN);
+        if (users.countByRoleAndStatus(Role.ADMIN, UserStatus.ACTIVE) == 0) {
+            seedAccount(username, email, password, null, null, Role.ADMIN);
+        }
         if (demoUsersEnabled) {
             seedAccount(
                     salesUsername,

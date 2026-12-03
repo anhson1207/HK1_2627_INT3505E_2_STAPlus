@@ -6,7 +6,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const samplePngPath = path.resolve(__dirname, "fixtures/sample.png");
-const samplePdfPath = path.resolve(__dirname, "fixtures/sample.pdf");
 const sampleDocxPath = path.resolve(__dirname, "fixtures/sample.docx");
 
 test.describe("Phase 6 - Final Audit, Security Hardening & UI/UX Polish", () => {

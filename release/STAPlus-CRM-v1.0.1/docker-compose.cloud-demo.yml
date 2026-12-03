@@ -1,0 +1,60 @@
+# =============================================================================
+# STAPlus CRM — Cloud Demo Environment Overlay (for Lecturer / Stakeholder Demo)
+# Designed to layer ON TOP OF docker-compose.prod.yml so the Cloud Demo enjoys
+# full production network isolation (zero exposed DB/RabbitMQ/Gateway/AI ports,
+# automatic Caddy HTTPS/WSS, log rotation, resource limits) while safely seeding
+# the synthetic Công ty Thương mại CRM demo dataset with SEPARATE cloud-demo
+# credentials (never publishing ADMIN password in README or Git).
+#
+# Usage (Cloud Demo with domain + automatic HTTPS):
+#   docker compose --env-file .env.cloud-demo -f docker-compose.prod.yml \
+#     -f docker-compose.cloud-demo.yml --profile tls up -d
+#
+# Usage (Cloud Demo behind Cloudflare Tunnel — localhost:8088 only):
+#   docker compose --env-file .env.cloud-demo -f docker-compose.prod.yml \
+#     -f docker-compose.cloud-demo.yml up -d
+# =============================================================================
+
+services:
+  auth-service:
+    environment:
+      # Explicitly enabled ONLY in cloud-demo overlay; credentials MUST come from .env.cloud-demo
+      APP_DEMO_SEED_ENABLED: "true"
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:?Set unique cloud-demo DEMO_ADMIN_PASSWORD in .env.cloud-demo}
+      DEMO_SALES_PASSWORD: ${DEMO_SALES_PASSWORD:?Set unique cloud-demo DEMO_SALES_PASSWORD in .env.cloud-demo}
+      DEMO_SUPPORT_PASSWORD: ${DEMO_SUPPORT_PASSWORD:?Set unique cloud-demo DEMO_SUPPORT_PASSWORD in .env.cloud-demo}
+
+  seed-demo:
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}demo-seeder:${IMAGE_TAG:?Pin explicit IMAGE_TAG e.g. 1.0.1}
+    pull_policy: ${PULL_POLICY:-missing}
+    container_name: ${STACK_PREFIX:-staplus-demo}-seed-demo
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      lead-service:
+        condition: service_healthy
+      customer-service:
+        condition: service_healthy
+      sales-service:
+        condition: service_healthy
+      support-service:
+        condition: service_healthy
+      chat-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+      analytics-service:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      CRM_DEMO_MODE: "true"
+      DEMO_SEED_VERSION: ${DEMO_SEED_VERSION:-demo-v1.0.0}
+    networks:
+      - staplus-internal
+    mem_limit: 256m

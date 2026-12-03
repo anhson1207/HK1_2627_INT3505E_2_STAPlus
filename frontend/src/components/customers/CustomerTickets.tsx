@@ -78,8 +78,17 @@ export default function CustomerTickets({ tickets, customerId }: CustomerTickets
                     </thead>
                     <tbody>
                         {tickets.map((ticket) => {
-                            const priority = priorityConfig[ticket.priority];
-                            const status = statusConfig[ticket.status];
+                            const normalizedPriority = String(ticket.priority || "MEDIUM").toUpperCase() as CustomerTicketPriority;
+                            const normalizedStatus = String(ticket.status || "OPEN").toUpperCase() as CustomerTicketStatus;
+                            const priority = priorityConfig[normalizedPriority] ?? {
+                                label: ticket.priority || "Trung bình",
+                                className: "crm-status--contacted",
+                            };
+                            const status = statusConfig[normalizedStatus] ?? {
+                                label: ticket.status || "Đang mở",
+                                className: "crm-status--open",
+                            };
+                            const parsedCreatedAt = Date.parse(ticket.createdAt);
                             return (
                                 <tr
                                     key={ticket.id}
@@ -92,7 +101,9 @@ export default function CustomerTickets({ tickets, customerId }: CustomerTickets
                                     </td>
                                     <td className="whitespace-nowrap px-5 py-4 text-center"><span className={`crm-status ${priority.className}`}>{priority.label}</span></td>
                                     <td className="whitespace-nowrap px-5 py-4 text-center"><span className={`crm-status ${status.className}`}>{status.label}</span></td>
-                                    <td className="whitespace-nowrap px-5 py-4 text-center text-sm text-(--crm-text-secondary)">{dateTimeFormatter.format(new Date(ticket.createdAt))}</td>
+                                    <td className="whitespace-nowrap px-5 py-4 text-center text-sm text-(--crm-text-secondary)">
+                                        {Number.isNaN(parsedCreatedAt) ? "—" : dateTimeFormatter.format(new Date(parsedCreatedAt))}
+                                    </td>
                                 </tr>
                             );
                         })}

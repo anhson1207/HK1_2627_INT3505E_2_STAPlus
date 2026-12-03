@@ -43,33 +43,13 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
     const emojiTriggerRef = useRef<HTMLButtonElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // Đồng bộ nội dung khi chuyển đổi giữa các cuộc trò chuyện
+    // Read the selected file asynchronously; abort stale previews on file changes.
     useEffect(() => {
-        setContent(initialDraft);
-        setShowEmojiPicker(false);
-        setSelectedFile(null);
-        setUploadProgress(null);
-        setPreviewUrl(null);
-        setFileError(null);
-        if (textareaRef.current) {
-            textareaRef.current.style.height = "auto";
-        }
-    }, [conversationId]); // Chỉ reset khi chuyển sang cuộc trò chuyện khác
-
-    // Tạo preview URL cho hình ảnh được chọn
-    useEffect(() => {
-        if (!selectedFile) {
-            setPreviewUrl(null);
-            return;
-        }
-        const ext = selectedFile.name.split(".").pop()?.toLowerCase() || "";
-        if (["jpg", "jpeg", "png", "webp"].includes(ext)) {
-            const objectUrl = URL.createObjectURL(selectedFile);
-            setPreviewUrl(objectUrl);
-            return () => URL.revokeObjectURL(objectUrl);
-        } else {
-            setPreviewUrl(null);
-        }
+        if (!selectedFile || !selectedFile.type.startsWith("image/")) return;
+        const reader = new FileReader();
+        reader.onload = () => setPreviewUrl(typeof reader.result === "string" ? reader.result : null);
+        reader.readAsDataURL(selectedFile);
+        return () => { reader.onload = null; if (reader.readyState === FileReader.LOADING) reader.abort(); };
     }, [selectedFile]);
 
     // Tự động điều chỉnh chiều cao textarea theo nội dung
@@ -114,6 +94,7 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({
             return;
         }
 
+        setPreviewUrl(null);
         setSelectedFile(file);
         if (fileInputRef.current) fileInputRef.current.value = "";
     };

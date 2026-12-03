@@ -14,7 +14,6 @@ import SalesPerformance from "./SalesPerformance";
 import TicketOverview from "./TicketOverview";
 import TopCustomers from "./TopCustomers";
 import { analyticsService, getAnalyticsErrorMessage } from "../../services/analyticsService";
-import type { AuthUser } from "../../types/auth";
 import type {
   AnalyticsRange,
   DashboardStats,
@@ -28,14 +27,11 @@ import type {
 } from "../../types/analytics";
 import { formatVND } from "../../utils/currency";
 
-interface AdminDashboardProps {
-  user: AuthUser | null;
-}
 
 const EMPTY_STATS: DashboardStats = { totalLeads: 0, totalCustomers: 0, totalDeals: 0, totalRevenue: 0, openTickets: 0, wonDeals: 0 };
 const EMPTY_TICKETS: TicketOverviewData = { statuses: [], urgentCount: 0 };
 
-export default function AdminDashboard({ user: _user }: AdminDashboardProps) {
+export default function AdminDashboard() {
   const navigate = useNavigate();
   const [range, setRange] = useState<AnalyticsRange>("30d");
   const [stats, setStats] = useState(EMPTY_STATS);

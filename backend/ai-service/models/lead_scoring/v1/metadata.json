@@ -1,0 +1,258 @@
+{
+  "taskName": "LeadScoring",
+  "modelVersion": "lead-scoring-v1",
+  "modelAlgorithm": "LogisticRegression",
+  "modelStatus": "DEMO",
+  "trainingDataProvenance": "SYNTHETIC_DEMO_B2B_CRM",
+  "trainedAt": "2026-12-02T04:57:27.736626Z",
+  "datasetVersion": "lead-dataset-v1",
+  "datasetFile": "lead_training_v1.csv",
+  "datasetSha256": "b0b97fb7dbc6b3334cb062ea8cc176a745b64ac116eb4f5c031857f77de4d416",
+  "predictionHorizonDays": 30,
+  "calibrationMethod": "sigmoid_prefit_validation",
+  "randomSeed": 20261202,
+  "splitStrategy": "temporal_grouped_by_entity_id",
+  "splitSizes": {
+    "train": 11034,
+    "validation": 1949,
+    "test": 2017,
+    "trainPositiveRate": 0.5474,
+    "testPositiveRate": 0.5597,
+    "scalePosWeight": 0.8268
+  },
+  "featureSchema": {
+    "categorical": [
+      "source",
+      "status"
+    ],
+    "numeric": [
+      "has_valid_email",
+      "has_valid_phone",
+      "is_corporate_email",
+      "has_company",
+      "has_notes",
+      "notes_length",
+      "contact_completeness",
+      "has_budget_signal",
+      "has_quantity_signal",
+      "is_assigned",
+      "lead_age_days",
+      "days_since_last_update",
+      "follow_up_count",
+      "completed_follow_up_count",
+      "overdue_follow_up_count",
+      "follow_up_completion_rate"
+    ],
+    "all": [
+      "source",
+      "status",
+      "has_valid_email",
+      "has_valid_phone",
+      "is_corporate_email",
+      "has_company",
+      "has_notes",
+      "notes_length",
+      "contact_completeness",
+      "has_budget_signal",
+      "has_quantity_signal",
+      "is_assigned",
+      "lead_age_days",
+      "days_since_last_update",
+      "follow_up_count",
+      "completed_follow_up_count",
+      "overdue_follow_up_count",
+      "follow_up_completion_rate"
+    ]
+  },
+  "bestHyperparameters": {
+    "clf__class_weight": null,
+    "clf__C": 0.2
+  },
+  "evaluationMetrics": {
+    "accuracy": 0.6693,
+    "precision": 0.6998,
+    "recall": 0.7166,
+    "f1": 0.7081,
+    "roc_auc": 0.7299,
+    "pr_auc": 0.7774,
+    "brier_score": 0.2079,
+    "precision_at_10pct": 0.8861,
+    "lift_at_10pct": 1.5831,
+    "precision_at_20pct": 0.866,
+    "lift_at_20pct": 1.5471,
+    "confusion_matrix": [
+      [
+        541,
+        347
+      ],
+      [
+        320,
+        809
+      ]
+    ],
+    "raw_val_brier": 0.2097,
+    "raw_test_brier": 0.2079,
+    "calibrated_test_brier": 0.2079
+  },
+  "modelComparison": [
+    {
+      "model": "DummyClassifier",
+      "val_roc_auc": 0.4906,
+      "val_pr_auc": 0.531,
+      "val_brier_score": 0.5069,
+      "test_accuracy": 0.5107,
+      "test_precision": 0.5656,
+      "test_recall": 0.5421,
+      "test_f1": 0.5536,
+      "test_roc_auc": 0.5064,
+      "test_pr_auc": 0.5629,
+      "test_brier_score": 0.4893,
+      "test_precision_at_10pct": 0.5792,
+      "test_lift_at_10pct": 1.0348,
+      "test_precision_at_20pct": 0.5658,
+      "test_lift_at_20pct": 1.0107,
+      "best_params": "{}"
+    },
+    {
+      "model": "LogisticRegression",
+      "val_roc_auc": 0.7292,
+      "val_pr_auc": 0.7494,
+      "val_brier_score": 0.2097,
+      "test_accuracy": 0.6639,
+      "test_precision": 0.6878,
+      "test_recall": 0.7316,
+      "test_f1": 0.709,
+      "test_roc_auc": 0.7299,
+      "test_pr_auc": 0.7774,
+      "test_brier_score": 0.2079,
+      "test_precision_at_10pct": 0.8861,
+      "test_lift_at_10pct": 1.5831,
+      "test_precision_at_20pct": 0.866,
+      "test_lift_at_20pct": 1.5471,
+      "best_params": "{\"clf__C\": 0.2, \"clf__class_weight\": null}"
+    },
+    {
+      "model": "DecisionTree",
+      "val_roc_auc": 0.6899,
+      "val_pr_auc": 0.7037,
+      "val_brier_score": 0.2212,
+      "test_accuracy": 0.6515,
+      "test_precision": 0.6865,
+      "test_recall": 0.6944,
+      "test_f1": 0.6904,
+      "test_roc_auc": 0.6858,
+      "test_pr_auc": 0.7253,
+      "test_brier_score": 0.2218,
+      "test_precision_at_10pct": 0.8614,
+      "test_lift_at_10pct": 1.5389,
+      "test_precision_at_20pct": 0.7916,
+      "test_lift_at_20pct": 1.4142,
+      "best_params": "{\"clf__max_depth\": 6, \"clf__min_samples_leaf\": 60}"
+    },
+    {
+      "model": "RandomForest",
+      "val_roc_auc": 0.7189,
+      "val_pr_auc": 0.7397,
+      "val_brier_score": 0.2137,
+      "test_accuracy": 0.6515,
+      "test_precision": 0.6752,
+      "test_recall": 0.7272,
+      "test_f1": 0.7002,
+      "test_roc_auc": 0.7071,
+      "test_pr_auc": 0.7556,
+      "test_brier_score": 0.2151,
+      "test_precision_at_10pct": 0.8911,
+      "test_lift_at_10pct": 1.592,
+      "test_precision_at_20pct": 0.8313,
+      "test_lift_at_20pct": 1.4851,
+      "best_params": "{\"clf__max_depth\": 10, \"clf__min_samples_leaf\": 10, \"clf__n_estimators\": 200}"
+    },
+    {
+      "model": "XGBoost",
+      "val_roc_auc": 0.7251,
+      "val_pr_auc": 0.7452,
+      "val_brier_score": 0.2113,
+      "test_accuracy": 0.6594,
+      "test_precision": 0.6867,
+      "test_recall": 0.7201,
+      "test_f1": 0.703,
+      "test_roc_auc": 0.7168,
+      "test_pr_auc": 0.764,
+      "test_brier_score": 0.2121,
+      "test_precision_at_10pct": 0.8861,
+      "test_lift_at_10pct": 1.5831,
+      "test_precision_at_20pct": 0.8412,
+      "test_lift_at_20pct": 1.5028,
+      "best_params": "{\"clf__colsample_bytree\": 1.0, \"clf__learning_rate\": 0.04, \"clf__max_depth\": 4, \"clf__n_estimators\": 200, \"clf__subsample\": 0.9}"
+    }
+  ],
+  "globalFeatureImportance": [
+    {
+      "feature": "status",
+      "importanceMean": 0.08977,
+      "importanceStd": 0.0096
+    },
+    {
+      "feature": "has_quantity_signal",
+      "importanceMean": 0.01583,
+      "importanceStd": 0.00233
+    },
+    {
+      "feature": "source",
+      "importanceMean": 0.01404,
+      "importanceStd": 0.00211
+    },
+    {
+      "feature": "has_budget_signal",
+      "importanceMean": 0.01323,
+      "importanceStd": 0.00288
+    },
+    {
+      "feature": "overdue_follow_up_count",
+      "importanceMean": 0.00859,
+      "importanceStd": 0.00145
+    },
+    {
+      "feature": "is_corporate_email",
+      "importanceMean": 0.0073,
+      "importanceStd": 0.0016
+    },
+    {
+      "feature": "days_since_last_update",
+      "importanceMean": 0.00702,
+      "importanceStd": 0.00146
+    },
+    {
+      "feature": "completed_follow_up_count",
+      "importanceMean": 0.00461,
+      "importanceStd": 0.00202
+    },
+    {
+      "feature": "follow_up_completion_rate",
+      "importanceMean": 0.00368,
+      "importanceStd": 0.00372
+    },
+    {
+      "feature": "is_assigned",
+      "importanceMean": 0.00235,
+      "importanceStd": 0.00061
+    },
+    {
+      "feature": "lead_age_days",
+      "importanceMean": 0.00197,
+      "importanceStd": 0.00144
+    },
+    {
+      "feature": "has_notes",
+      "importanceMean": 0.00145,
+      "importanceStd": 0.00179
+    }
+  ],
+  "dependencies": {
+    "python": "3.13.7",
+    "scikit-learn": "1.6.1",
+    "xgboost": "3.0.0",
+    "shap": "0.47.2",
+    "joblib": "1.4.2"
+  }
+}

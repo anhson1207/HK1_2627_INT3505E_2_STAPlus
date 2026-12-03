@@ -33,7 +33,6 @@ export default function GeneralSettingsPage() {
 
     useEffect(() => {
         let active = true;
-        setLoading(true);
         organizationService
             .getOrganization()
             .then((data) => {

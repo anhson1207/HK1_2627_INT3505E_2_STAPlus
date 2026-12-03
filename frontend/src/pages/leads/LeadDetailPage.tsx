@@ -1,9 +1,10 @@
 import { Alert, CircularProgress, Snackbar } from "@mui/material";
 import { ArrowLeft, CheckCircle2, Clock, Mail, Pencil, PhoneCall, Trash2, UserCheck } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import ConfirmDialog from "../../components/common/ConfirmDialog";
+import LeadAiInsightsCard from "../../components/ai/LeadAiInsightsCard";
 import ConvertLeadModal from "../../components/leads/ConvertLeadModal";
 import LeadDetail from "../../components/leads/LeadDetail";
 import { getErrorMessage, leadService } from "../../services/leadService";
@@ -13,6 +14,7 @@ import type { FollowUpReminder } from "../../types/reminder";
 
 export default function LeadDetailPage() {
     const navigate = useNavigate();
+    const location = useLocation();
     const { id } = useParams();
     const leadId = Number(id);
     const [lead, setLead] = useState<Lead | null>(null);
@@ -21,7 +23,7 @@ export default function LeadDetailPage() {
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [convertOpen, setConvertOpen] = useState(false);
-    const [toastMessage, setToastMessage] = useState("");
+    const [toastMessage, setToastMessage] = useState(() => (location.state as { message?: string } | null)?.message ?? "");
     const [reminders, setReminders] = useState<FollowUpReminder[]>([]);
 
     useEffect(() => {
@@ -129,6 +131,8 @@ export default function LeadDetailPage() {
             </div>
 
             <LeadDetail lead={lead} />
+
+            <LeadAiInsightsCard lead={lead} />
 
             <div className="mt-5 crm-card crm-card__body">
                 <div className="flex items-center justify-between pb-3 border-b border-(--crm-border-subtle)">

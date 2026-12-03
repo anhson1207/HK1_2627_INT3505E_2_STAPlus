@@ -41,7 +41,6 @@ public class TicketService {
     public Ticket getTicketByIdAndSupportId(Long ticketId, Long supportId) {
         if (supportId != null && supportId > 0) {
             return ticketRepository.findByIdAndSupportId(ticketId, supportId)
-                    .or(() -> ticketRepository.findById(ticketId))
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
         }
         return ticketRepository.findById(ticketId)
@@ -67,6 +66,7 @@ public class TicketService {
                         request.getStatus(),
                         request.getSalesId(),
                         request.getSupportId(),
+                        request.getUnassigned(),
                         request.getCreatedAfter(),
                         request.getCreatedBefore(),
                         request.getSortedBy(),
@@ -165,8 +165,11 @@ public class TicketService {
     }
 
     public Ticket patchTicket(Long id, TicketRequest request, Long assignedByUserId) {
-        Ticket ticket = ticketRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
+        return patchTicket(id, request, assignedByUserId, null);
+    }
+
+    public Ticket patchTicket(Long id, TicketRequest request, Long assignedByUserId, Long scopedSupportId) {
+        Ticket ticket = getTicketByIdAndSupportId(id, scopedSupportId);
 
         Long previousSupportId = ticket.getSupportId();
 
@@ -217,6 +220,90 @@ public class TicketService {
         }
         ticket.setUpdatedAt(LocalDateTime.now());
         return ticketRepository.save(ticket);
+    }
+
+    public Ticket assignTicketByManager(Long id, Long supportId, String assignedTo, Long assignedByUserId) {
+        Ticket ticket = ticketRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ticket not found"));
+        Long previousSupportId = ticket.getSupportId();
+
+        if (supportId == null || supportId <= 0) {
+            ticket.setSupportId(null);
+            ticket.setAssignedTo(null);
+        } else {
+            ticket.setSupportId(supportId);
+            ticket.setAssignedTo(assignedTo != null && !assignedTo.isBlank() ? assignedTo.trim() : "Support #" + supportId);
+        }
+        ticket.setUpdatedAt(LocalDateTime.now());
+        Ticket saved = ticketRepository.save(ticket);
+
+        if (saved.getSupportId() != null && !Objects.equals(previousSupportId, saved.getSupportId())) {
+            TicketAssignedEvent event = new TicketAssignedEvent();
+            event.setEventId(UUID.randomUUID());
+            event.setTicketId(saved.getId());
+            event.setTicketTitle(saved.getSubject());
+            event.setSupportId(saved.getSupportId());
+            event.setAssignedByUserId(assignedByUserId != null ? assignedByUserId : 1L);
+            event.setCreatedAt(LocalDateTime.now());
+            ticketEventPublisher.publishTicketAssigned(event);
+        }
+
+        return saved;
+    }
+
+    public Map<String, Object> autoAssignUnassignedTickets(List<Map<String, Object>> agents, Long assignedByUserId) {
+        if (agents == null || agents.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không có nhân viên Hỗ trợ (SUPPORT) nào đang hoạt động để phân bổ.");
+        }
+
+        record SupportAgent(Long id, String name) {}
+        List<SupportAgent> validAgents = new ArrayList<>();
+        for (Map<String, Object> a : agents) {
+            if (a == null) continue;
+            Object idObj = a.get("id");
+            Long aid = null;
+            if (idObj instanceof Number n) aid = n.longValue();
+            else if (idObj instanceof String s && !s.isBlank()) {
+                try { aid = Long.parseLong(s.trim()); } catch (NumberFormatException ignored) {}
+            }
+            if (aid != null && aid > 0) {
+                String name = a.get("name") instanceof String s && !s.isBlank() ? s.trim() : "Support #" + aid;
+                validAgents.add(new SupportAgent(aid, name));
+            }
+        }
+        if (validAgents.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Danh sách nhân viên Hỗ trợ không hợp lệ.");
+        }
+
+        List<Ticket> unassigned = ticketRepository.findBySupportIdIsNull().stream()
+                .filter(t -> !"CLOSED".equalsIgnoreCase(t.getStatus()) && !"RESOLVED".equalsIgnoreCase(t.getStatus()))
+                .toList();
+
+        if (unassigned.isEmpty()) {
+            return Map.of("assignedCount", 0, "tickets", List.of());
+        }
+
+        // Count current active workload (OPEN / IN_PROGRESS) per support agent for least-loaded balancing
+        Map<Long, Long> activeLoad = new HashMap<>();
+        for (SupportAgent agent : validAgents) {
+            long count = ticketRepository.findBySupportId(agent.id()).stream()
+                    .filter(t -> !"CLOSED".equalsIgnoreCase(t.getStatus()) && !"RESOLVED".equalsIgnoreCase(t.getStatus()))
+                    .count();
+            activeLoad.put(agent.id(), count);
+        }
+
+        List<Ticket> assignedTickets = new ArrayList<>();
+        for (Ticket ticket : unassigned) {
+            SupportAgent chosen = validAgents.stream()
+                    .min(Comparator.comparingLong(a -> activeLoad.getOrDefault(a.id(), 0L)))
+                    .orElse(validAgents.get(0));
+
+            Ticket updated = assignTicketByManager(ticket.getId(), chosen.id(), chosen.name(), assignedByUserId);
+            assignedTickets.add(updated);
+            activeLoad.put(chosen.id(), activeLoad.getOrDefault(chosen.id(), 0L) + 1);
+        }
+
+        return Map.of("assignedCount", assignedTickets.size(), "tickets", assignedTickets);
     }
 
     public List<Ticket> getUnassignedTickets() {

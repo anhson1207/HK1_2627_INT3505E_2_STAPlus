@@ -1,6 +1,5 @@
 import { isAxiosError } from "axios";
 import api from "./api";
-import { mockNotifications } from "../mocks/notifications";
 import type { Notification, NotificationType } from "../types/notification";
 
 export const NOTIFICATIONS_CHANGED_EVENT = "crm-soa:notifications-changed";
@@ -17,21 +16,30 @@ export interface BackendNotification {
     createdAt: string;
 }
 
+function normalizeNotificationTargetUrl(rawUrl?: string | null): string | undefined {
+    if (!rawUrl || !rawUrl.trim()) return undefined;
+    const trimmed = rawUrl.trim();
+    const discountMatch = trimmed.match(/^\/deals\/(\d+)\/discount-requests(?:\/\d+)?$/);
+    if (discountMatch) {
+        return `/deals/${discountMatch[1]}#discount-approval`;
+    }
+    return trimmed;
+}
+
 export function mapNotificationFromApi(data: BackendNotification): Notification {
     return {
         id: data.id,
         type: data.type,
         title: data.title,
         message: data.message,
-        targetUrl: data.targetUrl ?? undefined,
+        targetUrl: normalizeNotificationTargetUrl(data.targetUrl),
         read: Boolean(data.read ?? data.isRead),
         createdAt: data.createdAt,
     };
 }
 
-// In-memory cache & fallback store for smooth offline operation
+// Cache successful server responses and transient chat notifications only.
 let localCache: Notification[] = [];
-let cacheLoaded = false;
 
 function notifyChange() {
     if (typeof window !== "undefined") {
@@ -40,76 +48,28 @@ function notifyChange() {
 }
 
 export const notificationService = {
-    // GET /api/v1/notifications
     getNotifications: async (): Promise<Notification[]> => {
-        try {
-            const response = await api.get<BackendNotification[]>("/notifications");
-            if (Array.isArray(response.data)) {
-                const mapped = response.data.map(mapNotificationFromApi);
-                localCache = mapped;
-                cacheLoaded = true;
-                return mapped.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-            }
-        } catch (error) {
-            console.warn("Backend GET /api/v1/notifications unavailable, falling back:", error);
-        }
-
-        if (!cacheLoaded) {
-            localCache = mockNotifications.map((item) => ({ ...item }));
-            cacheLoaded = true;
-        }
+        const { data } = await api.get<BackendNotification[]>("/notifications");
+        if (!Array.isArray(data)) throw new Error("Phản hồi thông báo từ máy chủ không hợp lệ.");
+        localCache = data.map(mapNotificationFromApi);
         return [...localCache].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
     },
-
-    // GET /api/v1/notifications/unread-count
     getUnreadCount: async (): Promise<number> => {
-        try {
-            const response = await api.get<number | { count: number }>("/notifications/unread-count");
-            if (typeof response.data === "number") {
-                return response.data;
-            }
-            if (response.data && typeof (response.data as { count: number }).count === "number") {
-                return (response.data as { count: number }).count;
-            }
-        } catch (error) {
-            console.warn("Backend GET /api/v1/notifications/unread-count unavailable, falling back:", error);
-        }
-
-        if (!cacheLoaded) {
-            localCache = mockNotifications.map((item) => ({ ...item }));
-            cacheLoaded = true;
-        }
-        return localCache.filter((item) => !item.read).length;
+        const { data } = await api.get<number | { count: number }>("/notifications/unread-count");
+        const count = typeof data === "number" ? data : data?.count;
+        if (typeof count !== "number") throw new Error("Phản hồi số thông báo từ máy chủ không hợp lệ.");
+        return count;
     },
-
-    // PATCH /api/v1/notifications/{id}/read
     markAsRead: async (id: number): Promise<void> => {
-        try {
-            await api.patch(`/notifications/${id}/read`);
-        } catch (error) {
-            console.warn(`Backend PATCH /api/v1/notifications/${id}/read unavailable, falling back:`, error);
-        }
-
-        // Always update local cache & notify subscribers
-        localCache = localCache.map((candidate) =>
-            candidate.id === id ? { ...candidate, read: true } : candidate,
-        );
+        await api.patch(`/notifications/${id}/read`);
+        localCache = localCache.map((item) => item.id === id ? { ...item, read: true } : item);
         notifyChange();
     },
-
-    // PATCH /api/v1/notifications/read-all
     markAllAsRead: async (): Promise<void> => {
-        try {
-            await api.patch("/notifications/read-all");
-        } catch (error) {
-            console.warn("Backend PATCH /api/v1/notifications/read-all unavailable, falling back:", error);
-        }
-
-        // Always update local cache & notify subscribers
+        await api.patch("/notifications/read-all");
         localCache = localCache.map((item) => ({ ...item, read: true }));
         notifyChange();
     },
-
     // DELETE /api/v1/notifications/{id}
     deleteNotification: async (id: number): Promise<void> => {
         try {

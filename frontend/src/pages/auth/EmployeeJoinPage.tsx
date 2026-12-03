@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
     Building2,
@@ -32,7 +32,7 @@ export default function EmployeeJoinPage() {
     const [currentStep, setCurrentStep] = useState<1 | 2>(1);
 
     const [inviteCode, setInviteCode] = useState(initialCode);
-    const [isValidatingCode, setIsValidatingCode] = useState(false);
+    const [isValidatingCode, setIsValidatingCode] = useState(Boolean(initialCode));
     const [validatedInfo, setValidatedInfo] = useState<ValidateInvitationResponse | null>(null);
     const [validationError, setValidationError] = useState("");
 
@@ -48,40 +48,32 @@ export default function EmployeeJoinPage() {
 
     const login = useAuthStore((state) => state.login);
 
-    const handleValidateCode = async (codeToTest: string) => {
-        if (!codeToTest.trim()) {
-            setValidationError("Vui lòng nhập mã mời tham gia.");
-            setValidatedInfo(null);
-            return;
-        }
+    const validateCode = useCallback((codeToTest: string) => {
+        return invitationService.validateInvitation(codeToTest.trim())
+            .then((res) => {
+                setValidatedInfo(res.valid ? res : null);
+                setValidationError(res.valid ? "" : res.message || "Mã mời không hợp lệ hoặc đã hết hạn sử dụng.");
+            })
+            .catch((err: unknown) => {
+                setValidatedInfo(null);
+                setValidationError(err instanceof Error ? err.message : "Không thể kiểm tra mã mời lúc này.");
+            })
+            .finally(() => setIsValidatingCode(false));
+    }, []);
 
+    const handleValidateCode = (code: string) => {
+        if (!code.trim()) { setValidationError("Vui lòng nhập mã mời tham gia."); setValidatedInfo(null); return; }
         setIsValidatingCode(true);
         setValidationError("");
-        try {
-            const res = await invitationService.validateInvitation(codeToTest.trim());
-            if (res.valid) {
-                setValidatedInfo(res);
-                setValidationError("");
-            } else {
-                setValidatedInfo(null);
-                setValidationError(res.message || "Mã mời không hợp lệ hoặc đã hết hạn sử dụng.");
-            }
-        } catch (err: unknown) {
-            setValidatedInfo(null);
-            setValidationError(
-                err instanceof Error ? err.message : "Không thể kiểm tra mã mời lúc này."
-            );
-        } finally {
-            setIsValidatingCode(false);
-        }
+        void validateCode(code);
     };
 
     // Auto-validate if code is provided via URL query param
     useEffect(() => {
         if (initialCode) {
-            void handleValidateCode(initialCode);
+            void validateCode(initialCode);
         }
-    }, [initialCode]);
+    }, [initialCode, validateCode]);
 
     const handleSubmitRegistration = async (e: React.FormEvent) => {
         e.preventDefault();

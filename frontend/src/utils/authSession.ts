@@ -4,6 +4,7 @@ export const AUTH_STORAGE_KEY = "crm-soa.auth.backend.v1";
 
 export interface AuthSession {
     token: string;
+    refreshToken?: string;
     user: AuthUser;
 }
 
@@ -14,11 +15,14 @@ export function readAuthSession(): AuthSession | null {
         if (!raw) return null;
         const value = JSON.parse(raw);
         const u = value?.user;
-        if (typeof value?.token !== "string" || !value.token.trim()
+        if (typeof value?.token !== "string" || !value.token.trim() || value.token.startsWith("demo-")
             || typeof u?.username !== "string" || !u.username.trim()
             || !isUserRole(u?.role)) return null;
         return {
             token: value.token,
+            ...(typeof value.refreshToken === "string" && value.refreshToken.trim()
+                ? { refreshToken: value.refreshToken }
+                : {}),
             user: {
                 ...(typeof u.id === "number" ? { id: u.id } : {}),
                 username: u.username,

@@ -1,0 +1,60 @@
+{
+  "lead_scoring": {
+    "modelType": "lead_scoring",
+    "version": "lead-scoring-v1",
+    "algorithm": "LogisticRegression",
+    "status": "DEMO",
+    "recomputedMetrics": {
+      "accuracy": 0.6693,
+      "precision": 0.6998,
+      "recall": 0.7166,
+      "f1": 0.7081,
+      "roc_auc": 0.7299,
+      "pr_auc": 0.7774,
+      "brier_score": 0.2079,
+      "precision_at_10pct": 0.8861,
+      "lift_at_10pct": 1.5831,
+      "precision_at_20pct": 0.866,
+      "lift_at_20pct": 1.5471,
+      "confusion_matrix": [
+        [
+          541,
+          347
+        ],
+        [
+          320,
+          809
+        ]
+      ]
+    }
+  },
+  "deal_prediction": {
+    "modelType": "deal_prediction",
+    "version": "deal-prediction-v1",
+    "algorithm": "LogisticRegression",
+    "status": "DEMO",
+    "recomputedMetrics": {
+      "accuracy": 0.698,
+      "precision": 0.6502,
+      "recall": 0.7202,
+      "f1": 0.6834,
+      "roc_auc": 0.7607,
+      "pr_auc": 0.73,
+      "brier_score": 0.2008,
+      "precision_at_10pct": 0.8673,
+      "lift_at_10pct": 1.9161,
+      "precision_at_20pct": 0.792,
+      "lift_at_20pct": 1.7499,
+      "confusion_matrix": [
+        [
+          420,
+          198
+        ],
+        [
+          143,
+          368
+        ]
+      ]
+    }
+  }
+}

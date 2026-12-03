@@ -22,7 +22,7 @@ import {
     X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import DealStageBadge from "../../components/deals/DealStageBadge";
@@ -62,6 +62,7 @@ const approvalColors: Record<
 
 export default function DealDetailPage() {
     const navigate = useNavigate();
+    const location = useLocation();
     const { id } = useParams();
 
     const dealId = Number(id);
@@ -108,6 +109,18 @@ export default function DealDetailPage() {
             active = false;
         };
     }, [dealId]);
+
+    useEffect(() => {
+        if (!deal) return;
+        const shouldFocusDiscount =
+            location.hash === "#discount-approval" ||
+            location.pathname.includes("/discount-requests/");
+        if (!shouldFocusDiscount) return;
+        const timer = window.setTimeout(() => {
+            document.getElementById("discount-approval")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 80);
+        return () => window.clearTimeout(timer);
+    }, [deal, location.hash, location.pathname]);
 
     const handleRequestApproval = async () => {
         setError("");
@@ -215,7 +228,6 @@ export default function DealDetailPage() {
         );
     }
 
-    const weightedValue = deal.value * deal.probability / 100;
     const discountPercent = deal.discountPercent ?? 0;
     const discountedValue = deal.value * (1 - discountPercent / 100);
     const approvalStatus = deal.approvalStatus ?? "NOT_REQUIRED";
@@ -378,7 +390,7 @@ export default function DealDetailPage() {
                         <div className="flex flex-wrap items-center gap-2">
                             <button
                                 type="button"
-                                onClick={() => navigate(`/tickets/new?customerId=${deal.customerId}`)}
+                                onClick={() => navigate(`/tickets/new?customerId=${deal.customerId}&dealName=${encodeURIComponent(deal.name)}`)}
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800 transition cursor-pointer shadow-xs"
                             >
                                 <TicketCheck size={15} /> Tạo Ticket CSKH / Triển khai
@@ -395,7 +407,7 @@ export default function DealDetailPage() {
                 </div>
             )}
 
-            <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="crm-card crm-card__body">
                     <p className="crm-property__label">Giá trị Deal</p>
                     <p className="mt-2 text-xl font-semibold text-(--crm-heading)">
@@ -404,23 +416,14 @@ export default function DealDetailPage() {
                 </div>
 
                 <div className="crm-card crm-card__body">
-                    <p className="crm-property__label">Xác suất</p>
-                    <p className="mt-2 text-xl font-semibold text-(--crm-heading)">
-                        {deal.probability}%
-                    </p>
-                </div>
-
-                <div className="crm-card crm-card__body">
-                    <p className="crm-property__label">
-                        Giá trị có trọng số
-                    </p>
+                    <p className="crm-property__label">Giá trị sau giảm</p>
                     <p className="mt-2 text-xl font-semibold text-(--crm-primary)">
-                        {formatVND(weightedValue)}
+                        {formatVND(discountedValue)}
                     </p>
                 </div>
             </div>
 
-            <section className="mb-5 crm-detail-card">
+            <section id="discount-approval" className="mb-5 crm-detail-card scroll-mt-20">
                 <div className="crm-detail-card__header">
                     <h2 className="font-semibold text-(--crm-heading)">
                         Phê duyệt giảm giá

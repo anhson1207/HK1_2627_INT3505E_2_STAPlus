@@ -1,0 +1,361 @@
+# =============================================================================
+# STAPlus CRM — Release Docker Compose (Method B: GHCR / Method C: Offline)
+# Zero source code or build tools required on the target machine.
+# Pulls immutable semantic-versioned images (default: 1.0.0) or runs images
+# loaded offline via `docker load` (set PULL_POLICY=never for air-gapped hosts).
+#
+# Normal Release (no demo data):
+#   docker compose -f docker-compose.release.yml pull
+#   docker compose -f docker-compose.release.yml up -d
+#
+# Demo Release (with 21 demo accounts + full demo business dataset):
+#   docker compose -f docker-compose.release.yml -f docker-compose.release.demo.yml up -d
+# =============================================================================
+
+name: ${COMPOSE_PROJECT_NAME:-staplus-crm}
+
+x-java-common: &java-common
+  restart: unless-stopped
+  pull_policy: ${PULL_POLICY:-missing}
+  stop_grace_period: 25s
+  networks:
+    - staplus-net
+  mem_limit: 512m
+
+services:
+  postgres:
+    image: postgres:16.6-alpine
+    pull_policy: ${PULL_POLICY:-missing}
+    container_name: ${STACK_PREFIX:-staplus}-postgres
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/bootstrap.sh or set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: postgres
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-databases.sh:/docker-entrypoint-initdb.d/01-init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d crm_db && pg_isready -U ${POSTGRES_USER:-postgres} -d sales_db && pg_isready -U ${POSTGRES_USER:-postgres} -d chat_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - staplus-net
+    mem_limit: 768m
+
+  rabbitmq:
+    image: rabbitmq:3.13.7-management-alpine
+    pull_policy: ${PULL_POLICY:-missing}
+    container_name: ${STACK_PREFIX:-staplus}-rabbitmq
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-staplus}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Run scripts/bootstrap.sh or set RABBITMQ_PASSWORD in .env}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - staplus-net
+    mem_limit: 512m
+
+  auth-service:
+    <<: *java-common
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}auth-service:${IMAGE_TAG:-1.0.0}
+    container_name: ${STACK_PREFIX:-staplus}-auth-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseContainerSupport -XX:+ExitOnOutOfMemoryError}
+      DB_URL: jdbc:postgresql://postgres:5432/crm_db
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_ACCESS_EXPIRATION_MS: ${JWT_ACCESS_EXPIRATION_MS:-86400000}
+      JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-2592000000}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:?Set INTERNAL_SERVICE_KEY in .env}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost,http://localhost:80,http://localhost:3000,http://localhost:5173,http://127.0.0.1}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      RESET_PASSWORD_URL: ${RESET_PASSWORD_URL:-http://localhost/reset-password}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@crm.local}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      DEMO_USERS_ENABLED: ${DEMO_USERS_ENABLED:-false}
+      APP_DEMO_SEED_ENABLED: ${APP_DEMO_SEED_ENABLED:-false}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
+      DEMO_SALES_PASSWORD: ${DEMO_SALES_PASSWORD:-}
+      DEMO_SUPPORT_PASSWORD: ${DEMO_SUPPORT_PASSWORD:-}
+      BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:-}
+
+  lead-service:
+    <<: *java-common
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}lead-service:${IMAGE_TAG:-1.0.0}
+    container_name: ${STACK_PREFIX:-staplus}-lead-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseContainerSupport -XX:+ExitOnOutOfMemoryError}
+      DB_URL: jdbc:postgresql://postgres:5432/crm_db
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      CUSTOMER_SERVICE_URL: http://customer-service:8083
+      SALES_SERVICE_URL: http://sales-service:8084
+
+  customer-service:
+    <<: *java-common
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}customer-service:${IMAGE_TAG:-1.0.0}
+    container_name: ${STACK_PREFIX:-staplus}-customer-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseContainerSupport -XX:+ExitOnOutOfMemoryError}
+      DB_URL: jdbc:postgresql://postgres:5432/crm_db
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+
+  sales-service:
+    <<: *java-common
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}sales-service:${IMAGE_TAG:-1.0.0}
+    container_name: ${STACK_PREFIX:-staplus}-sales-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseContainerSupport -XX:+ExitOnOutOfMemoryError}
+      DB_URL: jdbc:postgresql://postgres:5432/sales_db
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-staplus}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+
+  support-service:
+    <<: *java-common
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}support-service:${IMAGE_TAG:-1.0.0}
+    container_name: ${STACK_PREFIX:-staplus}-support-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseContainerSupport -XX:+ExitOnOutOfMemoryError}
+      DB_URL: jdbc:postgresql://postgres:5432/sales_db
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-staplus}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+
+  chat-service:
+    <<: *java-common
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}chat-service:${IMAGE_TAG:-1.0.0}
+    container_name: ${STACK_PREFIX:-staplus}-chat-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseContainerSupport -XX:+ExitOnOutOfMemoryError}
+      PORT: 8086
+      DB_URL: jdbc:postgresql://postgres:5432/chat_db
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      AUTH_SERVICE_URL: http://auth-service:8081
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY}
+      CHAT_WS_TICKET_TTL: ${CHAT_WS_TICKET_TTL:-60}
+      CHAT_UPLOAD_DIR: /app/uploads/chat
+    volumes:
+      - chat_uploads:/app/uploads/chat
+
+  notification-service:
+    <<: *java-common
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}notification-service:${IMAGE_TAG:-1.0.0}
+    container_name: ${STACK_PREFIX:-staplus}-notification-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseContainerSupport -XX:+ExitOnOutOfMemoryError}
+      DB_URL: jdbc:postgresql://postgres:5432/sales_db
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-staplus}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+
+  analytics-service:
+    <<: *java-common
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}analytics-service:${IMAGE_TAG:-1.0.0}
+    container_name: ${STACK_PREFIX:-staplus}-analytics-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      lead-service:
+        condition: service_healthy
+      customer-service:
+        condition: service_healthy
+      sales-service:
+        condition: service_healthy
+      support-service:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseContainerSupport -XX:+ExitOnOutOfMemoryError}
+      DB_URL: jdbc:postgresql://postgres:5432/sales_db
+      DB_USERNAME: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-staplus}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      AUTH_SERVICE_URL: http://auth-service:8081
+      LEAD_SERVICE_URL: http://lead-service:8082
+      CUSTOMER_SERVICE_URL: http://customer-service:8083
+      SALES_SERVICE_URL: http://sales-service:8084
+      SUPPORT_SERVICE_URL: http://support-service:8085
+
+  ai-service:
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}ai-service:${IMAGE_TAG:-1.0.0}
+    pull_policy: ${PULL_POLICY:-missing}
+    container_name: ${STACK_PREFIX:-staplus}-ai-service
+    restart: unless-stopped
+    stop_grace_period: 20s
+    depends_on:
+      lead-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      AI_ENABLED: ${AI_ENABLED:-true}
+      AI_SERVICE_PORT: 8089
+      AI_LEAD_MODEL_VERSION: ${AI_LEAD_MODEL_VERSION:-v1}
+      AI_MODEL_DIR: /app/models
+      AI_CACHE_DB_PATH: /app/data/predictions_cache.db
+      AI_PREDICTION_CACHE_TTL: ${AI_PREDICTION_CACHE_TTL:-300}
+      AI_MAX_BATCH_SIZE: ${AI_MAX_BATCH_SIZE:-50}
+      AI_HTTP_TIMEOUT_SECONDS: ${AI_HTTP_TIMEOUT_SECONDS:-8.0}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY}
+      LEAD_SERVICE_URL: http://lead-service:8082
+      CUSTOMER_SERVICE_URL: http://customer-service:8083
+      SALES_SERVICE_URL: http://sales-service:8084
+      NOTIFICATION_SERVICE_URL: http://notification-service:8087
+      AI_CORS_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost,http://localhost:80,http://localhost:3000,http://localhost:5173}
+    volumes:
+      - ai_cache_data:/app/data
+    networks:
+      - staplus-net
+    mem_limit: 512m
+
+  api-gateway:
+    <<: *java-common
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}api-gateway:${IMAGE_TAG:-1.0.0}
+    container_name: ${STACK_PREFIX:-staplus}-api-gateway
+    ports:
+      - "${GATEWAY_PORT:-8080}:8080"
+    depends_on:
+      auth-service:
+        condition: service_healthy
+      lead-service:
+        condition: service_healthy
+      customer-service:
+        condition: service_healthy
+      sales-service:
+        condition: service_healthy
+      support-service:
+        condition: service_healthy
+      chat-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+      analytics-service:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx384m -XX:+UseContainerSupport -XX:+ExitOnOutOfMemoryError}
+      JWT_SECRET: ${JWT_SECRET}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost,http://localhost:80,http://localhost:3000,http://localhost:5173,http://127.0.0.1}
+      AUTH_SERVICE_URL: http://auth-service:8081
+      LEAD_SERVICE_URL: http://lead-service:8082
+      CUSTOMER_SERVICE_URL: http://customer-service:8083
+      SALES_SERVICE_URL: http://sales-service:8084
+      SUPPORT_SERVICE_URL: http://support-service:8085
+      CHAT_SERVICE_URL: http://chat-service:8086
+      NOTIFICATION_SERVICE_URL: http://notification-service:8087
+      ANALYTICS_SERVICE_URL: http://analytics-service:8088
+      AI_SERVICE_URL: http://ai-service:8089
+
+  frontend:
+    image: ${IMAGE_PREFIX:-ghcr.io/anhson1207/staplus-}frontend:${IMAGE_TAG:-1.0.0}
+    pull_policy: ${PULL_POLICY:-missing}
+    container_name: ${STACK_PREFIX:-staplus}-frontend
+    restart: unless-stopped
+    stop_grace_period: 15s
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+      chat-service:
+        condition: service_healthy
+    networks:
+      - staplus-net
+    mem_limit: 128m
+
+networks:
+  staplus-net:
+    name: ${STACK_PREFIX:-staplus}-crm-net
+    driver: bridge
+
+volumes:
+  postgres_data:
+    name: ${STACK_PREFIX:-staplus}_postgres_data
+  rabbitmq_data:
+    name: ${STACK_PREFIX:-staplus}_rabbitmq_data
+  chat_uploads:
+    name: ${STACK_PREFIX:-staplus}_chat_uploads
+  ai_cache_data:
+    name: ${STACK_PREFIX:-staplus}_ai_cache_data

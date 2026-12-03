@@ -1,0 +1,14 @@
+# Inference-only locked dependencies for STAPlus AI Lead Scoring runtime container (v1.0.1).
+# Security patches: PyJWT 2.15.1 (CVE-2026-102268), FastAPI 0.165.0 / Starlette >=1.6.0, Uvicorn 0.55.0.
+# ML stack remains strictly pinned for bit-for-bit model artifact compatibility.
+fastapi==0.165.0
+uvicorn==0.55.0
+pydantic==2.11.3
+pydantic-settings==2.8.1
+httpx==0.28.1
+PyJWT==2.15.1
+pandas==2.2.3
+numpy==2.2.4
+scikit-learn==1.6.1
+shap==0.47.2
+joblib==1.4.2

@@ -43,7 +43,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
 }) => {
     const [showReadersPopover, setShowReadersPopover] = useState(false);
     const [imageBlobUrl, setImageBlobUrl] = useState<string | null>(null);
-    const [imageLoading, setImageLoading] = useState(false);
+    const [imageLoading, setImageLoading] = useState(true);
     const [imageError, setImageError] = useState(false);
     const [downloading, setDownloading] = useState(false);
 
@@ -59,8 +59,6 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         let createdUrl: string | null = null;
 
         if ((isImage || isVideo) && message.attachmentUrl) {
-            setImageLoading(true);
-            setImageError(false);
             chatService
                 .getAttachmentBlobUrl(message.attachmentUrl)
                 .then((blobUrl) => {

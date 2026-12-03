@@ -27,8 +27,12 @@ public class AuthServiceClient {
             throw new IllegalStateException("FATAL: INTERNAL_SERVICE_KEY must be configured and at least 16 characters long!");
         }
         this.internalKey = internalKey;
+        var requestFactory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(java.time.Duration.ofSeconds(3));
+        requestFactory.setReadTimeout(java.time.Duration.ofSeconds(5));
         this.restClient = RestClient.builder()
                 .baseUrl(authServiceUrl)
+                .requestFactory(requestFactory)
                 .build();
     }
 

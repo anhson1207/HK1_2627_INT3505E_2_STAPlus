@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
+import React, { useMemo, useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import {
     ArrowLeft,
     Search,
@@ -65,7 +65,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
 
     // Active conversation object
     const activeConversation = conversations.find((c) => c.id === activeConversationId);
-    const messages = (activeConversationId ? messagesByConversation[activeConversationId] : null) || [];
+    const messages = useMemo(() => (activeConversationId ? messagesByConversation[activeConversationId] : null) || [], [activeConversationId, messagesByConversation]);
     const cursorInfo = activeConversationId ? cursorByConversation[activeConversationId] : undefined;
 
     // In-chat search state
@@ -100,9 +100,6 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
     // 1. Initial conversation switch: scroll to bottom immediately
     useEffect(() => {
         if (!activeConversationId) return;
-        setShowSearch(false);
-        setSearchQuery("");
-        setSearchResults([]);
         lastMessageCountRef.current = 0;
         isPrependingRef.current = false;
 
@@ -541,6 +538,7 @@ export const ChatWindow: React.FC<ChatWindowProps> = ({
             {/* Message Composer Footer */}
             <footer className="shrink-0 bg-white">
                 <MessageComposer
+                    key={activeConversationId}
                     conversationId={activeConversation.id}
                     initialDraft={drafts[activeConversation.id] || ""}
                     onSendMessage={async (content, attachment) => {

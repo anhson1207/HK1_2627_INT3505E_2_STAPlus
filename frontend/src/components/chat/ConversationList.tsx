@@ -302,8 +302,8 @@ export const ConversationList: React.FC<ConversationListProps> = ({
             </div>
 
             {/* Modals */}
-            <DirectChatModal open={openDirectModal} onClose={() => setOpenDirectModal(false)} />
-            <CreateGroupModal open={openGroupModal} onClose={() => setOpenGroupModal(false)} />
+            {openDirectModal && <DirectChatModal open={openDirectModal} onClose={() => setOpenDirectModal(false)} />}
+            {openGroupModal && <CreateGroupModal open={openGroupModal} onClose={() => setOpenGroupModal(false)} />}
         </aside>
     );
 };

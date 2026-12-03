@@ -34,9 +34,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
  @Query("SELECT u FROM User u WHERE u.status = :status AND u.role IS NOT NULL " +
         "AND (:search IS NULL OR :search = '' " +
+        "     OR LOWER(COALESCE(u.fullName, '')) LIKE LOWER(CONCAT('%', :search, '%')) " +
         "     OR LOWER(u.username) LIKE LOWER(CONCAT('%', :search, '%')) " +
-        "     OR LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%'))) " +
-        "ORDER BY u.username ASC")
+        "     OR LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%')) " +
+        "     OR LOWER(COALESCE(u.department, '')) LIKE LOWER(CONCAT('%', :search, '%'))) " +
+        "ORDER BY COALESCE(u.fullName, u.username) ASC")
  java.util.List<User> searchColleagues(
          @Param("status") auth_service.entity.UserStatus status,
          @Param("search") String search

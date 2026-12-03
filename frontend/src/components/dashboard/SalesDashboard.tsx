@@ -18,10 +18,13 @@ import KpiCard from "./KpiCard";
 import UpcomingReminders from "./UpcomingReminders";
 import DealStageBadge from "../deals/DealStageBadge";
 import StatusChip from "../common/StatusChip";
+import { LeadPriorityBadge } from "../ai/PriorityBadge";
+import { aiService } from "../../services/aiService";
 import { customerService } from "../../services/customerService";
 import { dealService } from "../../services/dealService";
 import { leadService } from "../../services/leadService";
 import { reminderService } from "../../services/reminderService";
+import type { LeadAiRankingItem } from "../../types/ai";
 import type { AuthUser } from "../../types/auth";
 import type { Customer } from "../../types/customer";
 import type { Deal } from "../../types/deal";
@@ -48,6 +51,8 @@ export default function SalesDashboard({ user }: SalesDashboardProps) {
     const [activeDeals, setActiveDeals] = useState<Deal[]>([]);
 
     const [pendingRemindersCount, setPendingRemindersCount] = useState(0);
+    const [priorityLeads, setPriorityLeads] = useState<LeadAiRankingItem[]>([]);
+    const [aiUnavailable, setAiUnavailable] = useState(false);
 
     useEffect(() => {
         let isMounted = true;
@@ -84,6 +89,19 @@ export default function SalesDashboard({ user }: SalesDashboardProps) {
 
                 // Reminders
                 setPendingRemindersCount(remindersRes.length);
+
+                // AI Lead Prioritization (independent, non-blocking)
+                void aiService
+                    .getLeadRanking({ page: 0, size: 5 })
+                    .then((ranking) => {
+                        if (isMounted) {
+                            setPriorityLeads(ranking.content);
+                            setAiUnavailable(false);
+                        }
+                    })
+                    .catch(() => {
+                        if (isMounted) setAiUnavailable(true);
+                    });
             } catch (err) {
                 if (isMounted) {
                     setError(err instanceof Error ? err.message : "Không thể tải dữ liệu bàn làm việc.");
@@ -140,7 +158,7 @@ export default function SalesDashboard({ user }: SalesDashboardProps) {
                         </button>
                         <button
                             type="button"
-                            onClick={() => navigate("/reminders/new")}
+                            onClick={() => navigate("/reminders/new?returnTo=/dashboard")}
                             className="crm-btn crm-btn--secondary"
                         >
                             <CalendarClock size={16} /> Đặt nhắc việc
@@ -205,6 +223,66 @@ export default function SalesDashboard({ user }: SalesDashboardProps) {
 
                     {/* Main Content Widgets Grid */}
                     <div className="crm-widget-grid">
+                        {/* 0. AI Lead Prioritization */}
+                        <section className="crm-widget crm-widget--full crm-card__body">
+                            <div className="crm-widget__header">
+                                <div>
+                                    <h2 className="text-base font-semibold text-(--crm-heading)">
+                                        Khách hàng cần ưu tiên
+                                    </h2>
+                                    <p className="text-xs text-(--crm-text-secondary)">
+                                        Top 5 Lead có xác suất chuyển đổi trong 30 ngày cao nhất
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => navigate("/leads")}
+                                    className="text-xs font-medium text-(--crm-primary) hover:underline"
+                                >
+                                    Xem bảng xếp hạng →
+                                </button>
+                            </div>
+
+                            {aiUnavailable ? (
+                                <p className="py-4 text-sm text-(--crm-text-secondary)">
+                                    Dịch vụ xếp hạng AI tạm thời không khả dụng. Các chức năng chăm sóc Lead vẫn hoạt động bình thường.
+                                </p>
+                            ) : priorityLeads.length === 0 ? (
+                                <p className="py-4 text-sm text-(--crm-text-secondary)">
+                                    Chưa có Lead đang mở để xếp hạng ưu tiên.
+                                </p>
+                            ) : (
+                                <div className="divide-y divide-(--crm-border-subtle)">
+                                    {priorityLeads.map((item) => (
+                                        <div
+                                            key={item.leadId}
+                                            onClick={() => navigate(`/leads/${item.leadId}`)}
+                                            className="group flex cursor-pointer items-center justify-between gap-4 rounded-md px-2 py-3 transition hover:bg-(--crm-surface-hover)"
+                                        >
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-sm font-semibold text-(--crm-heading) group-hover:text-(--crm-primary)">
+                                                    {item.fullName}
+                                                </p>
+                                                <p className="mt-0.5 truncate text-xs text-(--crm-text-secondary)">
+                                                    {item.company || "Chưa có công ty"} · Trạng thái: {item.status} · Xác suất 30 ngày:{" "}
+                                                    <span className="font-semibold tabular-nums text-(--crm-primary)">
+                                                        {(item.conversionProbability * 100).toFixed(1)}%
+                                                    </span>
+                                                </p>
+                                            </div>
+                                            <div className="flex shrink-0 items-center gap-3">
+                                                <span className="w-14 text-right text-sm font-bold tabular-nums text-(--crm-heading)">
+                                                    {item.score}/100
+                                                </span>
+                                                <LeadPriorityBadge priority={item.priority} />
+                                                <ChevronRight size={16} className="shrink-0 text-(--crm-text-muted) group-hover:text-(--crm-primary)" />
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+
                         {/* 1. Active Deals */}
                         <section className="crm-widget crm-widget--half crm-card__body">
                             <div className="crm-widget__header">
@@ -242,23 +320,23 @@ export default function SalesDashboard({ user }: SalesDashboardProps) {
                                         <div
                                             key={deal.id}
                                             onClick={() => navigate(`/deals/${deal.id}`)}
-                                            className="group flex cursor-pointer items-center justify-between py-3 hover:bg-(--crm-surface-hover) transition rounded-md px-2"
+                                            className="group flex cursor-pointer items-center justify-between gap-4 py-3 hover:bg-(--crm-surface-hover) transition rounded-md px-2"
                                         >
                                             <div className="min-w-0 flex-1">
-                                                <div className="flex items-center gap-2">
-                                                    <p className="truncate text-sm font-semibold text-(--crm-heading) group-hover:text-(--crm-primary)">
-                                                        {deal.name}
-                                                    </p>
-                                                    <DealStageBadge stage={deal.stage} />
-                                                </div>
-                                                <p className="mt-0.5 text-xs text-(--crm-text-secondary)">
+                                                <p className="truncate text-sm font-semibold text-(--crm-heading) group-hover:text-(--crm-primary)">
+                                                    {deal.name}
+                                                </p>
+                                                <p className="mt-0.5 truncate text-xs text-(--crm-text-secondary)">
                                                     {deal.customerName || `Khách hàng #${deal.customerId}`} · Giá trị:{" "}
                                                     <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                                                         {formatVND(deal.value)}
                                                     </span>
                                                 </p>
                                             </div>
-                                            <ChevronRight size={16} className="text-(--crm-text-muted) group-hover:text-(--crm-primary)" />
+                                            <div className="flex shrink-0 items-center gap-3">
+                                                <DealStageBadge stage={deal.stage} />
+                                                <ChevronRight size={16} className="text-(--crm-text-muted) group-hover:text-(--crm-primary)" />
+                                            </div>
                                         </div>
                                     ))}
                                 </div>
@@ -297,49 +375,49 @@ export default function SalesDashboard({ user }: SalesDashboardProps) {
                                     {activeLeads.map((lead) => (
                                         <div
                                             key={lead.id}
-                                            className="flex items-center justify-between py-3 px-2 rounded-md hover:bg-(--crm-surface-hover) transition"
+                                            className="flex items-center justify-between gap-4 py-3 px-2 rounded-md hover:bg-(--crm-surface-hover) transition"
                                         >
                                             <div
                                                 className="min-w-0 flex-1 cursor-pointer"
                                                 onClick={() => navigate(`/leads/${lead.id}`)}
                                             >
-                                                <div className="flex items-center gap-2">
-                                                    <p className="text-sm font-semibold text-(--crm-heading) hover:text-(--crm-primary)">
-                                                        {lead.firstName} {lead.lastName}
-                                                    </p>
-                                                    <StatusChip status={lead.status} />
-                                                </div>
-                                                <p className="mt-0.5 text-xs text-(--crm-text-secondary)">
+                                                <p className="truncate text-sm font-semibold text-(--crm-heading) hover:text-(--crm-primary)">
+                                                    {lead.firstName} {lead.lastName}
+                                                </p>
+                                                <p className="mt-0.5 truncate text-xs text-(--crm-text-secondary)">
                                                     {lead.company || "Cá nhân"} · {lead.phone || lead.email || "Chưa có liên hệ"}
                                                 </p>
                                             </div>
 
-                                            <div className="flex items-center gap-1.5 shrink-0">
-                                                {lead.phone && (
-                                                    <a
-                                                        href={`tel:${lead.phone}`}
-                                                        title="Gọi điện"
-                                                        className="flex h-7 w-7 items-center justify-center rounded-md border border-(--crm-border) text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                                            <div className="flex shrink-0 items-center gap-3">
+                                                <StatusChip status={lead.status} />
+                                                <div className="flex min-w-[96px] items-center justify-end gap-1.5">
+                                                    {lead.phone && (
+                                                        <a
+                                                            href={`tel:${lead.phone}`}
+                                                            title="Gọi điện"
+                                                            className="flex h-7 w-7 items-center justify-center rounded-md border border-(--crm-border) text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                                                        >
+                                                            <Phone size={13} />
+                                                        </a>
+                                                    )}
+                                                    {lead.email && (
+                                                        <a
+                                                            href={`mailto:${lead.email}`}
+                                                            title="Gửi email"
+                                                            className="flex h-7 w-7 items-center justify-center rounded-md border border-(--crm-border) text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30"
+                                                        >
+                                                            <Mail size={13} />
+                                                        </a>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => navigate(`/leads/${lead.id}`)}
+                                                        className="flex h-7 w-7 items-center justify-center rounded-md border border-(--crm-border) text-(--crm-text-secondary) hover:text-(--crm-primary)"
                                                     >
-                                                        <Phone size={13} />
-                                                    </a>
-                                                )}
-                                                {lead.email && (
-                                                    <a
-                                                        href={`mailto:${lead.email}`}
-                                                        title="Gửi email"
-                                                        className="flex h-7 w-7 items-center justify-center rounded-md border border-(--crm-border) text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/30"
-                                                    >
-                                                        <Mail size={13} />
-                                                    </a>
-                                                )}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => navigate(`/leads/${lead.id}`)}
-                                                    className="flex h-7 w-7 items-center justify-center rounded-md border border-(--crm-border) text-(--crm-text-secondary) hover:text-(--crm-primary)"
-                                                >
-                                                    <ChevronRight size={14} />
-                                                </button>
+                                                        <ChevronRight size={14} />
+                                                    </button>
+                                                </div>
                                             </div>
                                         </div>
                                     ))}
